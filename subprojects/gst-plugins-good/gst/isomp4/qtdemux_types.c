@@ -256,6 +256,8 @@ static const QtNodeType qt_node_types[] = {
   {FOURCC_fpcm, "RAW Float PCM", 0},
   {FOURCC_pcmC, "RAW PCM Configuration Box", 0},
   {FOURCC_chnl, "Channel Layout Box", 0},
+  {FOURCC_mha1, "MPEG-H 3D audio, mha1 sample entry", 0},
+  {FOURCC_mhm1, "MPEG-H 3D audio stream (MHAS), mhm1 sample entry", 0},
   {0, "unknown", 0,},
 };
 
