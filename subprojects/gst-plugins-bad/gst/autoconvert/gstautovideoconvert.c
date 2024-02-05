@@ -60,8 +60,8 @@ gst_auto_video_convert_class_init (GstAutoVideoConvertClass * klass)
       "Auto color space converter");
 
   gst_element_class_set_static_metadata (gstelement_class,
-      "Select color space converter and scalers based on caps",
-      "Bin/Colorspace/Scale/Video/Converter",
+      "Select color space converter based on caps",
+      "Bin/Colorspace/Video/Converter",
       "Selects the right color space converter based on the caps",
       "Thibault Saunier <tsaunier@igalia.com>");
 }
@@ -73,41 +73,41 @@ gst_auto_video_convert_init (GstAutoVideoConvert * autovideoconvert)
   static const GstAutoVideoFilterGenerator gen[] = {
     {
       .first_elements = { "bayer2rgb", NULL},
-      .colorspace_converters = { "videoconvertscale", NULL },
+      .colorspace_converters = { "videoconvert", NULL },
       .last_elements = { NULL } ,
       .filters = {  NULL},
       .rank = GST_RANK_SECONDARY,
     },
     {
       .first_elements = { "capsfilter caps=\"video/x-raw\"", NULL, },
-      .colorspace_converters = { "videoconvertscale", NULL },
+      .colorspace_converters = { "videoconvert", NULL },
       .last_elements = { "rgb2bayer", NULL },
       .filters = {  NULL },
       .rank = GST_RANK_SECONDARY,
     },
     {
       .first_elements = { "capsfilter caps=\"video/x-raw\"", NULL, },
-      .colorspace_converters = { "videoconvertscale", NULL },
+      .colorspace_converters = { "videoconvert", NULL },
       .last_elements = { NULL, },
       .filters = { NULL },
       .rank = GST_RANK_SECONDARY,
     },
     {
       .first_elements = { NULL, },
-      .colorspace_converters = { "glcolorconvert", "glcolorscale", "glcolorconvert", NULL },
+      .colorspace_converters = { "glcolorconvert", NULL },
       .last_elements = { NULL, },
       .filters = { NULL },
       .rank = GST_RANK_PRIMARY,
     },
     {
       .first_elements = { "glupload", },
-      .colorspace_converters = { "glcolorconvert", "glcolorscale", "glcolorconvert", NULL },
+      .colorspace_converters = { "glcolorconvert", NULL },
       .last_elements = { NULL, },
       .filters = { NULL },
       .rank = GST_RANK_PRIMARY,
     },
     {
-      .first_elements = { "capsfilter caps=\"video/x-raw\"", "videoconvertscale", "glupload", NULL },
+      .first_elements = { "capsfilter caps=\"video/x-raw\"", "videoconvert", "glupload", NULL },
       .colorspace_converters = { NULL },
       .last_elements = { NULL },
       .filters = { NULL },
@@ -122,14 +122,14 @@ gst_auto_video_convert_init (GstAutoVideoConvert * autovideoconvert)
     },
     { /* Worst case we upload/download as required */
       .first_elements = { "glupload", "gldownload", NULL },
-      .colorspace_converters = { "glcolorconvert",  "glcolorscale", "glcolorconvert", NULL },
+      .colorspace_converters = { "glcolorconvert",  NULL },
       .last_elements = { "glupload", "gldownload", NULL },
       .filters = { NULL },
       .rank = GST_RANK_MARGINAL + 1,
     },
     { /* Pure cuda is preferred */
       .first_elements = { NULL },
-      .colorspace_converters = { "cudaconvertscale", NULL },
+      .colorspace_converters = { "cudaconvert", NULL },
       .last_elements = { NULL },
       .filters = { NULL },
       .rank = GST_RANK_PRIMARY,
@@ -143,21 +143,21 @@ gst_auto_video_convert_init (GstAutoVideoConvert * autovideoconvert)
     },
     { /* CUDA -> GL */
       .first_elements = { "capsfilter caps=video/x-raw(memory:CUDAMemory)", "cudadownload", NULL },
-      .colorspace_converters = { "glcolorconvert",  "glcolorscale", "glcolorconvert", NULL },
+      .colorspace_converters = { "glcolorconvert", NULL },
       .last_elements = { "glupload", "gldownload", NULL },
       .filters = { NULL },
       .rank = GST_RANK_SECONDARY,
     },
     { /* GL memory to cuda */
       .first_elements = { NULL },
-      .colorspace_converters = { "glcolorconvert",  "glcolorscale", "glcolorconvert", NULL },
+      .colorspace_converters = { "glcolorconvert", NULL },
       .last_elements = { "cudaupload", "capsfilter caps=video/x-raw(memory:CUDAMemory)", NULL },
       .filters = { NULL },
       .rank = GST_RANK_MARGINAL,
     },
     { /* System memory to cuda */
       .first_elements = { "capsfilter caps=\"video/x-raw\"", NULL },
-      .colorspace_converters = { "videoconvertscale", NULL },
+      .colorspace_converters = { "videoconvert", NULL },
       .last_elements = { "cudaupload", "capsfilter caps=video/x-raw(memory:CUDAMemory)", NULL },
       .filters = { NULL },
       .rank = GST_RANK_MARGINAL,
@@ -171,7 +171,7 @@ gst_auto_video_convert_init (GstAutoVideoConvert * autovideoconvert)
     },
     {
       .first_elements = { "d3d11download", "d3d11upload", NULL},
-      .colorspace_converters = { "glcolorconvert", "glcolorscale", "glcolorconvert", NULL },
+      .colorspace_converters = { "glcolorconvert", NULL },
       .last_elements = { "d3d11download", "d3d11upload", NULL },
       .filters = { NULL },
       .rank = GST_RANK_MARGINAL,
