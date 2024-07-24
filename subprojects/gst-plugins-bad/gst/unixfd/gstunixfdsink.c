@@ -100,6 +100,7 @@ enum
   PROP_0,
   PROP_SOCKET_PATH,
   PROP_SOCKET_TYPE,
+  PROP_CLIENTS_NUMBER,
 };
 
 
@@ -186,6 +187,9 @@ gst_unix_fd_sink_get_property (GObject * object, guint prop_id,
     case PROP_SOCKET_TYPE:
       g_value_set_enum (value, self->socket_type);
       break;
+    case PROP_CLIENTS_NUMBER:
+      g_value_set_uint (value, g_hash_table_size (self->clients));
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -262,6 +266,7 @@ on_error:
   g_clear_error (&error);
   g_free (payload);
   GST_OBJECT_UNLOCK (self);
+  g_object_notify (G_OBJECT(self), "clients-number");
   return G_SOURCE_REMOVE;
 }
 
@@ -315,6 +320,8 @@ new_client_cb (GSocket * socket, GIOCondition cond, gpointer user_data)
   g_free (payload);
 
   GST_OBJECT_UNLOCK (self);
+
+  g_object_notify (G_OBJECT(self), "clients-number");
 
   return G_SOURCE_CONTINUE;
 }
@@ -409,6 +416,7 @@ send_command_to_all (GstUnixFdSink * self, CommandType type, GUnixFDList * fds,
   GSocket *socket;
   Client *client;
   GError *error = NULL;
+  gboolean client_removed = FALSE;
 
   g_hash_table_iter_init (&iter, self->clients);
   while (g_hash_table_iter_next (&iter, (gpointer) & socket,
@@ -424,6 +432,12 @@ send_command_to_all (GstUnixFdSink * self, CommandType type, GUnixFDList * fds,
     /* Keep a ref on this buffer until all clients released it. */
     if (buffer != NULL)
       g_hash_table_add (client->buffers, gst_buffer_ref (buffer));
+  }
+
+  if (client_removed) {
+    GST_OBJECT_UNLOCK (self);
+    g_object_notify (G_OBJECT(self), "clients-number");
+    GST_OBJECT_LOCK (self);
   }
 }
 
@@ -666,4 +680,10 @@ gst_unix_fd_sink_class_init (GstUnixFdSinkClass * klass)
           G_TYPE_UNIX_SOCKET_ADDRESS_TYPE, DEFAULT_SOCKET_TYPE,
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT |
           GST_PARAM_MUTABLE_READY));
+
+  g_object_class_install_property (gobject_class, PROP_CLIENTS_NUMBER,
+      g_param_spec_uint ("clients-number", "Clients Number",
+          "The number of clients that are connected currently",
+          0, G_MAXUINT, 0,
+          G_PARAM_READABLE | G_PARAM_STATIC_STRINGS));
 }
