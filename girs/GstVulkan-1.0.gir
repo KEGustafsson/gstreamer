@@ -6041,38 +6041,38 @@ signalled and freed.</doc>
     </callback>
     <record name="VulkanVideoCapabilities" c:type="GstVulkanVideoCapabilities" version="1.24">
       <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
-      <field name="caps" introspectable="0" readable="0" private="1">
-        <type c:type="VkVideoCapabilitiesKHR"/>
+      <field name="caps" readable="0" private="1">
+        <type name="Vulkan.VideoCapabilitiesKHR" c:type="VkVideoCapabilitiesKHR"/>
       </field>
       <union>
         <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
         <record name="decoder" c:type="decoder">
           <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
-          <field name="caps" introspectable="0" readable="0" private="1">
-            <type c:type="VkVideoDecodeCapabilitiesKHR"/>
+          <field name="caps" readable="0" private="1">
+            <type name="Vulkan.VideoDecodeCapabilitiesKHR" c:type="VkVideoDecodeCapabilitiesKHR"/>
           </field>
           <union name="codec" c:type="codec">
             <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
-            <field name="h264" introspectable="0" readable="0" private="1">
-              <type c:type="VkVideoDecodeH264CapabilitiesKHR"/>
+            <field name="h264" readable="0" private="1">
+              <type name="Vulkan.VideoDecodeH264CapabilitiesKHR" c:type="VkVideoDecodeH264CapabilitiesKHR"/>
             </field>
-            <field name="h265" introspectable="0" readable="0" private="1">
-              <type c:type="VkVideoDecodeH265CapabilitiesKHR"/>
+            <field name="h265" readable="0" private="1">
+              <type name="Vulkan.VideoDecodeH265CapabilitiesKHR" c:type="VkVideoDecodeH265CapabilitiesKHR"/>
             </field>
           </union>
         </record>
         <record name="encoder" c:type="encoder">
           <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
-          <field name="caps" introspectable="0" readable="0" private="1">
-            <type c:type="VkVideoEncodeCapabilitiesKHR"/>
+          <field name="caps" readable="0" private="1">
+            <type name="Vulkan.VideoEncodeCapabilitiesKHR" c:type="VkVideoEncodeCapabilitiesKHR"/>
           </field>
           <union name="codec" c:type="codec">
             <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
-            <field name="h264" introspectable="0" readable="0" private="1">
-              <type c:type="VkVideoEncodeH264CapabilitiesKHR"/>
+            <field name="h264" readable="0" private="1">
+              <type name="Vulkan.VideoEncodeH264CapabilitiesKHR" c:type="VkVideoEncodeH264CapabilitiesKHR"/>
             </field>
-            <field name="h265" introspectable="0" readable="0" private="1">
-              <type c:type="VkVideoEncodeH265CapabilitiesKHR"/>
+            <field name="h265" readable="0" private="1">
+              <type name="Vulkan.VideoEncodeH265CapabilitiesKHR" c:type="VkVideoEncodeH265CapabilitiesKHR"/>
             </field>
           </union>
         </record>
@@ -6191,17 +6191,17 @@ signalled and freed.</doc>
     </enumeration>
     <record name="VulkanVideoProfile" c:type="GstVulkanVideoProfile" version="1.24">
       <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
-      <field name="profile" introspectable="0" readable="0" private="1">
+      <field name="profile" readable="0" private="1">
         <doc xml:space="preserve" filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h">the generic vulkan video profile</doc>
-        <type c:type="VkVideoProfileInfoKHR"/>
+        <type name="Vulkan.VideoProfileInfoKHR" c:type="VkVideoProfileInfoKHR"/>
       </field>
       <union name="usage" c:type="usage">
         <source-position filename="../subprojects/gst-plugins-bad/gst-libs/gst/vulkan/gstvkvideoutils.h"/>
-        <field name="decode" introspectable="0" writable="1">
-          <type c:type="VkVideoDecodeUsageInfoKHR"/>
+        <field name="decode" writable="1">
+          <type name="Vulkan.VideoDecodeUsageInfoKHR" c:type="VkVideoDecodeUsageInfoKHR"/>
         </field>
-        <field name="encode" introspectable="0" writable="1">
-          <type c:type="VkVideoEncodeUsageInfoKHR"/>
+        <field name="encode" writable="1">
+          <type name="Vulkan.VideoEncodeUsageInfoKHR" c:type="VkVideoEncodeUsageInfoKHR"/>
         </field>
       </union>
       <union name="codec" c:type="codec">
@@ -6209,17 +6209,17 @@ signalled and freed.</doc>
         <field name="base" writable="1">
           <type name="Vulkan.BaseInStructure" c:type="VkBaseInStructure"/>
         </field>
-        <field name="h264dec" introspectable="0" writable="1">
-          <type c:type="VkVideoDecodeH264ProfileInfoKHR"/>
+        <field name="h264dec" writable="1">
+          <type name="Vulkan.VideoDecodeH264ProfileInfoKHR" c:type="VkVideoDecodeH264ProfileInfoKHR"/>
         </field>
-        <field name="h265dec" introspectable="0" writable="1">
-          <type c:type="VkVideoDecodeH265ProfileInfoKHR"/>
+        <field name="h265dec" writable="1">
+          <type name="Vulkan.VideoDecodeH265ProfileInfoKHR" c:type="VkVideoDecodeH265ProfileInfoKHR"/>
         </field>
-        <field name="h264enc" introspectable="0" writable="1">
-          <type c:type="VkVideoEncodeH264ProfileInfoKHR"/>
+        <field name="h264enc" writable="1">
+          <type name="Vulkan.VideoEncodeH264ProfileInfoKHR" c:type="VkVideoEncodeH264ProfileInfoKHR"/>
         </field>
-        <field name="h265enc" introspectable="0" writable="1">
-          <type c:type="VkVideoEncodeH265ProfileInfoKHR"/>
+        <field name="h265enc" writable="1">
+          <type name="Vulkan.VideoEncodeH265ProfileInfoKHR" c:type="VkVideoEncodeH265ProfileInfoKHR"/>
         </field>
       </union>
       <field name="_reserved" writable="1">
