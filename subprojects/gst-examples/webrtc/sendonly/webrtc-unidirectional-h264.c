@@ -44,12 +44,11 @@ void soup_websocket_message_cb (SoupWebsocketConnection * connection,
 void soup_websocket_closed_cb (SoupWebsocketConnection * connection,
     gpointer user_data);
 
-void soup_http_handler (SoupServer * soup_server, SoupMessage * message,
-    const char *path, GHashTable * query, SoupClientContext * client_context,
-    gpointer user_data);
-void soup_websocket_handler (G_GNUC_UNUSED SoupServer * server,
-    SoupWebsocketConnection * connection, const char *path,
-    SoupClientContext * client_context, gpointer user_data);
+void soup_http_handler (SoupServer * soup_server, SoupServerMessage * message,
+    const char *path, GHashTable * query, gpointer user_data);
+void soup_websocket_handler (SoupServer * server,
+    SoupServerMessage * msg, const char *path,
+    SoupWebsocketConnection * connection, gpointer user_data);
 
 static gchar *get_string_from_json_object (JsonObject * object);
 
@@ -580,33 +579,25 @@ soup_websocket_closed_cb (SoupWebsocketConnection * connection,
 
 void
 soup_http_handler (G_GNUC_UNUSED SoupServer * soup_server,
-    SoupMessage * message, const char *path, G_GNUC_UNUSED GHashTable * query,
-    G_GNUC_UNUSED SoupClientContext * client_context,
-    G_GNUC_UNUSED gpointer user_data)
+    SoupServerMessage * message, const char *path,
+    G_GNUC_UNUSED GHashTable * query, G_GNUC_UNUSED gpointer user_data)
 {
-  SoupBuffer *soup_buffer;
-
   if ((g_strcmp0 (path, "/") != 0) && (g_strcmp0 (path, "/index.html") != 0)) {
-    soup_message_set_status (message, SOUP_STATUS_NOT_FOUND);
+    soup_server_message_set_status (message, SOUP_STATUS_NOT_FOUND, NULL);
     return;
   }
 
-  soup_buffer =
-      soup_buffer_new (SOUP_MEMORY_STATIC, html_source, strlen (html_source));
+  soup_server_message_set_response (message, "text/html",
+      SOUP_MEMORY_COPY, html_source, strlen (html_source));
 
-  soup_message_headers_set_content_type (message->response_headers, "text/html",
-      NULL);
-  soup_message_body_append_buffer (message->response_body, soup_buffer);
-  soup_buffer_free (soup_buffer);
-
-  soup_message_set_status (message, SOUP_STATUS_OK);
+  soup_server_message_set_status (message, SOUP_STATUS_OK, NULL);
 }
 
 
 void
 soup_websocket_handler (G_GNUC_UNUSED SoupServer * server,
-    SoupWebsocketConnection * connection, G_GNUC_UNUSED const char *path,
-    G_GNUC_UNUSED SoupClientContext * client_context, gpointer user_data)
+    G_GNUC_UNUSED SoupServerMessage * msg, G_GNUC_UNUSED const char *path,
+    SoupWebsocketConnection * connection, gpointer user_data)
 {
   ReceiverEntry *receiver_entry;
   GHashTable *receiver_entry_table = (GHashTable *) user_data;
@@ -693,8 +684,7 @@ main (int argc, char *argv[])
   g_unix_signal_add (SIGTERM, exit_sighandler, mainloop);
 #endif
 
-  soup_server =
-      soup_server_new (SOUP_SERVER_SERVER_HEADER, "webrtc-soup-server", NULL);
+  soup_server = soup_server_new ("server-header", "webrtc-soup-server", NULL);
   soup_server_add_handler (soup_server, "/", soup_http_handler, NULL, NULL);
   soup_server_add_websocket_handler (soup_server, "/ws", NULL, NULL,
       soup_websocket_handler, (gpointer) receiver_entry_table, NULL);

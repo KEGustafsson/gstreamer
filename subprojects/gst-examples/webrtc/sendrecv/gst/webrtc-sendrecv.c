@@ -973,6 +973,17 @@ on_server_connected (SoupSession * session, GAsyncResult * res,
   register_with_server ();
 }
 
+static gboolean
+accept_certificate (G_GNUC_UNUSED SoupMessage * self,
+    G_GNUC_UNUSED GTlsCertificate * tls_peer_certificate,
+    G_GNUC_UNUSED GTlsCertificateFlags tls_peer_errors,
+    G_GNUC_UNUSED gpointer user_data)
+{
+  if (!disable_ssl)
+    return TRUE;
+  return FALSE;
+}
+
 /*
  * Connect to the signalling server. This is the entrypoint for everything else.
  */
@@ -982,15 +993,13 @@ connect_to_websocket_server_async (void)
   SoupLogger *logger;
   SoupMessage *message;
   SoupSession *session;
-  const char *https_aliases[] = { "wss", NULL };
 
-  session =
-      soup_session_new_with_options (SOUP_SESSION_SSL_STRICT, !disable_ssl,
-      SOUP_SESSION_SSL_USE_SYSTEM_CA_FILE, TRUE,
-      //SOUP_SESSION_SSL_CA_FILE, "/etc/ssl/certs/ca-bundle.crt",
-      SOUP_SESSION_HTTPS_ALIASES, https_aliases, NULL);
+  session = soup_session_new ();
 
-  logger = soup_logger_new (SOUP_LOGGER_LOG_BODY, -1);
+  g_signal_connect (session, "accept-certificate",
+      G_CALLBACK (accept_certificate), NULL);
+
+  logger = soup_logger_new (SOUP_LOGGER_LOG_BODY);
   soup_session_add_feature (session, SOUP_SESSION_FEATURE (logger));
   g_object_unref (logger);
 
@@ -999,8 +1008,9 @@ connect_to_websocket_server_async (void)
   gst_print ("Connecting to server...\n");
 
   /* Once connected, we will register */
-  soup_session_websocket_connect_async (session, message, NULL, NULL, NULL,
-      (GAsyncReadyCallback) on_server_connected, message);
+  soup_session_websocket_connect_async (session, message, NULL, NULL,
+      G_PRIORITY_DEFAULT, NULL, (GAsyncReadyCallback) on_server_connected,
+      message);
   app_state = SERVER_CONNECTING;
 }
 
