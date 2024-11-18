@@ -42,16 +42,17 @@
  * Since: 1.24
  */
 
-static const GstAnalyticsMtdImpl keypoints_impl = {"keypoints", NULL};
+static const GstAnalyticsMtdImpl keypoints_impl = { "keypoints", NULL };
 
 typedef struct _GstAnalyticsKeypointsData GstAnalyticsKeypointsData;
 
-struct _GstAnalyticsKeypointsData {
-    gsize keypoint_count;
-    gsize keypoint_dimensions; /* 2D or 3D */
-    gsize confidence_count;
-    gsize skeleton_count;
-    guint8 data[]; /* must be last, positions + confidence + skeletons */
+struct _GstAnalyticsKeypointsData
+{
+  gsize keypoint_count;
+  gsize keypoint_dimensions;    /* 2D or 3D */
+  gsize confidence_count;
+  gsize skeleton_count;
+  guint8 data[];                /* must be last, positions + confidence + skeletons */
 };
 
 /**
@@ -63,8 +64,10 @@ struct _GstAnalyticsKeypointsData {
  *
  * Since: 1.24
  */
-GstAnalyticsMtdType gst_analytics_keypoints_mtd_get_mtd_type(void) {
-    return (GstAnalyticsMtdType)&keypoints_impl;
+GstAnalyticsMtdType
+gst_analytics_keypoints_mtd_get_mtd_type (void)
+{
+  return (GstAnalyticsMtdType) & keypoints_impl;
 }
 
 /**
@@ -76,13 +79,15 @@ GstAnalyticsMtdType gst_analytics_keypoints_mtd_get_mtd_type(void) {
  *
  * Since: 1.24
  */
-gsize gst_analytics_keypoints_mtd_get_count(const GstAnalyticsKeypointsMtd *handle) {
-    g_return_val_if_fail(handle, 0);
-    g_return_val_if_fail(handle->meta != NULL, 0);
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_get_mtd_data(handle->meta, handle->id);
-    g_return_val_if_fail(keypoints_mtd_data != NULL, 0);
-    return keypoints_mtd_data->keypoint_count;
+gsize
+gst_analytics_keypoints_mtd_get_count (const GstAnalyticsKeypointsMtd * handle)
+{
+  g_return_val_if_fail (handle, 0);
+  g_return_val_if_fail (handle->meta != NULL, 0);
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_get_mtd_data (handle->meta, handle->id);
+  g_return_val_if_fail (keypoints_mtd_data != NULL, 0);
+  return keypoints_mtd_data->keypoint_count;
 }
 
 /**
@@ -94,13 +99,16 @@ gsize gst_analytics_keypoints_mtd_get_count(const GstAnalyticsKeypointsMtd *hand
  *
  * Since: 1.24
  */
-gsize gst_analytics_keypoints_mtd_get_dimension(const GstAnalyticsKeypointsMtd *handle) {
-    g_return_val_if_fail(handle, 0);
-    g_return_val_if_fail(handle->meta != NULL, 0);
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_get_mtd_data(handle->meta, handle->id);
-    g_return_val_if_fail(keypoints_mtd_data != NULL, 0);
-    return keypoints_mtd_data->keypoint_dimensions;
+gsize
+gst_analytics_keypoints_mtd_get_dimension (const GstAnalyticsKeypointsMtd *
+    handle)
+{
+  g_return_val_if_fail (handle, 0);
+  g_return_val_if_fail (handle->meta != NULL, 0);
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_get_mtd_data (handle->meta, handle->id);
+  g_return_val_if_fail (keypoints_mtd_data != NULL, 0);
+  return keypoints_mtd_data->keypoint_dimensions;
 }
 
 /**
@@ -112,13 +120,16 @@ gsize gst_analytics_keypoints_mtd_get_dimension(const GstAnalyticsKeypointsMtd *
  *
  * Since: 1.24
  */
-gsize gst_analytics_keypoints_mtd_get_confidence_count(const GstAnalyticsKeypointsMtd *handle) {
-    g_return_val_if_fail(handle, 0);
-    g_return_val_if_fail(handle->meta != NULL, 0);
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_get_mtd_data(handle->meta, handle->id);
-    g_return_val_if_fail(keypoints_mtd_data != NULL, 0);
-    return keypoints_mtd_data->confidence_count;
+gsize
+gst_analytics_keypoints_mtd_get_confidence_count (const GstAnalyticsKeypointsMtd
+    * handle)
+{
+  g_return_val_if_fail (handle, 0);
+  g_return_val_if_fail (handle->meta != NULL, 0);
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_get_mtd_data (handle->meta, handle->id);
+  g_return_val_if_fail (keypoints_mtd_data != NULL, 0);
+  return keypoints_mtd_data->confidence_count;
 }
 
 /**
@@ -130,13 +141,16 @@ gsize gst_analytics_keypoints_mtd_get_confidence_count(const GstAnalyticsKeypoin
  *
  * Since: 1.24
  */
-gsize gst_analytics_keypoints_mtd_get_skeleton_count(const GstAnalyticsKeypointsMtd *handle) {
-    g_return_val_if_fail(handle, 0);
-    g_return_val_if_fail(handle->meta != NULL, 0);
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_get_mtd_data(handle->meta, handle->id);
-    g_return_val_if_fail(keypoints_mtd_data != NULL, 0);
-    return keypoints_mtd_data->skeleton_count;
+gsize
+gst_analytics_keypoints_mtd_get_skeleton_count (const GstAnalyticsKeypointsMtd *
+    handle)
+{
+  g_return_val_if_fail (handle, 0);
+  g_return_val_if_fail (handle->meta != NULL, 0);
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_get_mtd_data (handle->meta, handle->id);
+  g_return_val_if_fail (keypoints_mtd_data != NULL, 0);
+  return keypoints_mtd_data->skeleton_count;
 }
 
 /**
@@ -150,20 +164,24 @@ gsize gst_analytics_keypoints_mtd_get_skeleton_count(const GstAnalyticsKeypoints
  *
  * Since: 1.24
  */
-gboolean gst_analytics_keypoints_mtd_get_position(const GstAnalyticsKeypointsMtd *handle, gfloat *position,
-                                                  gsize index) {
-    g_return_val_if_fail(handle, -1.0);
-    g_return_val_if_fail(handle->meta != NULL, -1.0);
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_get_mtd_data(handle->meta, handle->id);
-    g_return_val_if_fail(keypoints_mtd_data != NULL, -1.0);
-    g_return_val_if_fail(keypoints_mtd_data->keypoint_count > index, -1.0);
+gboolean
+gst_analytics_keypoints_mtd_get_position (const GstAnalyticsKeypointsMtd *
+    handle, gfloat * position, gsize index)
+{
+  g_return_val_if_fail (handle, -1.0);
+  g_return_val_if_fail (handle->meta != NULL, -1.0);
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_get_mtd_data (handle->meta, handle->id);
+  g_return_val_if_fail (keypoints_mtd_data != NULL, -1.0);
+  g_return_val_if_fail (keypoints_mtd_data->keypoint_count > index, -1.0);
 
-    float *position_data = (float *)keypoints_mtd_data->data + index * keypoints_mtd_data->keypoint_dimensions;
-    for (gsize d = 0; d < keypoints_mtd_data->keypoint_dimensions; d++) {
-        position[d] = position_data[d];
-    }
-    return TRUE;
+  float *position_data =
+      (float *) keypoints_mtd_data->data +
+      index * keypoints_mtd_data->keypoint_dimensions;
+  for (gsize d = 0; d < keypoints_mtd_data->keypoint_dimensions; d++) {
+    position[d] = position_data[d];
+  }
+  return TRUE;
 }
 
 /**
@@ -177,21 +195,24 @@ gboolean gst_analytics_keypoints_mtd_get_position(const GstAnalyticsKeypointsMtd
  *
  * Since: 1.24
  */
-gboolean gst_analytics_keypoints_mtd_get_confidence(const GstAnalyticsKeypointsMtd *handle, gfloat *confidence,
-                                                    gsize index) {
-    g_return_val_if_fail(handle, -1.0);
-    g_return_val_if_fail(handle->meta != NULL, -1.0);
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_get_mtd_data(handle->meta, handle->id);
-    g_return_val_if_fail(keypoints_mtd_data != NULL, -1.0);
-    g_return_val_if_fail(keypoints_mtd_data->confidence_count > index, -1.0);
+gboolean
+gst_analytics_keypoints_mtd_get_confidence (const GstAnalyticsKeypointsMtd *
+    handle, gfloat * confidence, gsize index)
+{
+  g_return_val_if_fail (handle, -1.0);
+  g_return_val_if_fail (handle->meta != NULL, -1.0);
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_get_mtd_data (handle->meta, handle->id);
+  g_return_val_if_fail (keypoints_mtd_data != NULL, -1.0);
+  g_return_val_if_fail (keypoints_mtd_data->confidence_count > index, -1.0);
 
-    float *confidence_data = (float *)keypoints_mtd_data->data +
-                             keypoints_mtd_data->keypoint_count * keypoints_mtd_data->keypoint_dimensions;
+  float *confidence_data = (float *) keypoints_mtd_data->data +
+      keypoints_mtd_data->keypoint_count *
+      keypoints_mtd_data->keypoint_dimensions;
 
-    *confidence = confidence_data[index];
+  *confidence = confidence_data[index];
 
-    return TRUE;
+  return TRUE;
 }
 
 /**
@@ -206,23 +227,26 @@ gboolean gst_analytics_keypoints_mtd_get_confidence(const GstAnalyticsKeypointsM
  *
  * Since: 1.24
  */
-gboolean gst_analytics_keypoints_mtd_get_skeleton(const GstAnalyticsKeypointsMtd *handle, guint *point1, guint *point2,
-                                                  gsize index) {
-    g_return_val_if_fail(handle, -1.0);
-    g_return_val_if_fail(handle->meta != NULL, -1.0);
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_get_mtd_data(handle->meta, handle->id);
-    g_return_val_if_fail(keypoints_mtd_data != NULL, -1.0);
-    g_return_val_if_fail(keypoints_mtd_data->skeleton_count > index, -1.0);
+gboolean
+gst_analytics_keypoints_mtd_get_skeleton (const GstAnalyticsKeypointsMtd *
+    handle, guint * point1, guint * point2, gsize index)
+{
+  g_return_val_if_fail (handle, -1.0);
+  g_return_val_if_fail (handle->meta != NULL, -1.0);
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_get_mtd_data (handle->meta, handle->id);
+  g_return_val_if_fail (keypoints_mtd_data != NULL, -1.0);
+  g_return_val_if_fail (keypoints_mtd_data->skeleton_count > index, -1.0);
 
-    guint *skeleton_data = (guint *)((float *)keypoints_mtd_data->data +
-                                     keypoints_mtd_data->keypoint_count * keypoints_mtd_data->keypoint_dimensions +
-                                     keypoints_mtd_data->confidence_count);
+  guint *skeleton_data = (guint *) ((float *) keypoints_mtd_data->data +
+      keypoints_mtd_data->keypoint_count *
+      keypoints_mtd_data->keypoint_dimensions +
+      keypoints_mtd_data->confidence_count);
 
-    *point1 = skeleton_data[index * 2];
-    *point2 = skeleton_data[index * 2 + 1];
+  *point1 = skeleton_data[index * 2];
+  *point2 = skeleton_data[index * 2 + 1];
 
-    return TRUE;
+  return TRUE;
 }
 
 /**
@@ -248,43 +272,51 @@ gboolean gst_analytics_keypoints_mtd_get_skeleton(const GstAnalyticsKeypointsMtd
  *
  * Since: 1.24
  */
-gboolean gst_analytics_relation_meta_add_keypoints_mtd(GstAnalyticsRelationMeta *instance, const gsize keypoint_count,
-                                                       const gsize keypoint_dimensions, const gfloat *positions,
-                                                       const gfloat *confidences, const gsize skeleton_count,
-                                                       const guint *skeletons, GstAnalyticsKeypointsMtd *keypoint_mtd) {
-    g_return_val_if_fail(instance, FALSE);
-    g_return_val_if_fail(positions != NULL, FALSE);
+gboolean
+gst_analytics_relation_meta_add_keypoints_mtd (GstAnalyticsRelationMeta *
+    instance, const gsize keypoint_count, const gsize keypoint_dimensions,
+    const gfloat * positions, const gfloat * confidences,
+    const gsize skeleton_count, const guint * skeletons,
+    GstAnalyticsKeypointsMtd * keypoint_mtd)
+{
+  g_return_val_if_fail (instance, FALSE);
+  g_return_val_if_fail (positions != NULL, FALSE);
 
-    gboolean has_confidences = confidences != NULL;
-    gboolean has_skeletons = skeletons != NULL;
+  gboolean has_confidences = confidences != NULL;
+  gboolean has_skeletons = skeletons != NULL;
 
-    gsize data_size = sizeof(gfloat) * keypoint_count * keypoint_dimensions;
-    gsize offset_confidence = data_size;
+  gsize data_size = sizeof (gfloat) * keypoint_count * keypoint_dimensions;
+  gsize offset_confidence = data_size;
+  if (has_confidences)
+    data_size += sizeof (gfloat) * keypoint_count;
+  gsize offset_skeletons = data_size;
+  if (has_skeletons)
+    data_size += sizeof (guint) * skeleton_count * 2;
+
+  gsize size = sizeof (GstAnalyticsKeypointsData) + data_size;
+
+  GstAnalyticsKeypointsData *keypoints_mtd_data = (GstAnalyticsKeypointsData *)
+      gst_analytics_relation_meta_add_mtd (instance, &keypoints_impl, size,
+      keypoint_mtd);
+
+  if (keypoints_mtd_data) {
+    keypoints_mtd_data->keypoint_count = keypoint_count;
+    keypoints_mtd_data->keypoint_dimensions = keypoint_dimensions;
+    keypoints_mtd_data->confidence_count =
+        (has_confidences) ? keypoint_count : 0;
+    keypoints_mtd_data->skeleton_count = (has_skeletons) ? skeleton_count : 0;
+
+    // fill in keypoint positions, confidence levels and skeletons
+    memcpy (keypoints_mtd_data->data, positions,
+        keypoint_count * keypoint_dimensions * sizeof (float));
+
     if (has_confidences)
-        data_size += sizeof(gfloat) * keypoint_count;
-    gsize offset_skeletons = data_size;
+      memcpy (keypoints_mtd_data->data + offset_confidence, confidences,
+          keypoint_count * sizeof (float));
+
     if (has_skeletons)
-        data_size += sizeof(guint) * skeleton_count * 2;
-
-    gsize size = sizeof(GstAnalyticsKeypointsData) + data_size;
-
-    GstAnalyticsKeypointsData *keypoints_mtd_data =
-        (GstAnalyticsKeypointsData *)gst_analytics_relation_meta_add_mtd(instance, &keypoints_impl, size, keypoint_mtd);
-
-    if (keypoints_mtd_data) {
-        keypoints_mtd_data->keypoint_count = keypoint_count;
-        keypoints_mtd_data->keypoint_dimensions = keypoint_dimensions;
-        keypoints_mtd_data->confidence_count = (has_confidences) ? keypoint_count : 0;
-        keypoints_mtd_data->skeleton_count = (has_skeletons) ? skeleton_count : 0;
-
-        // fill in keypoint positions, confidence levels and skeletons
-        memcpy(keypoints_mtd_data->data, positions, keypoint_count * keypoint_dimensions * sizeof(float));
-
-        if (has_confidences)
-            memcpy(keypoints_mtd_data->data + offset_confidence, confidences, keypoint_count * sizeof(float));
-
-        if (has_skeletons)
-            memcpy(keypoints_mtd_data->data + offset_skeletons, skeletons, skeleton_count * 2 * sizeof(guint));
-    }
-    return keypoints_mtd_data != NULL;
+      memcpy (keypoints_mtd_data->data + offset_skeletons, skeletons,
+          skeleton_count * 2 * sizeof (guint));
+  }
+  return keypoints_mtd_data != NULL;
 }

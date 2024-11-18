@@ -46,38 +46,44 @@ G_BEGIN_DECLS
 typedef struct _GstAnalyticsMtd GstAnalyticsKeypointsMtd;
 
 GST_ANALYTICS_META_API
-GstAnalyticsMtdType gst_analytics_keypoints_mtd_get_mtd_type(void);
+GstAnalyticsMtdType gst_analytics_keypoints_mtd_get_mtd_type (void);
 
 GST_ANALYTICS_META_API
-gsize gst_analytics_keypoints_mtd_get_count(const GstAnalyticsKeypointsMtd *handle);
+gsize gst_analytics_keypoints_mtd_get_count (const GstAnalyticsKeypointsMtd
+    * handle);
 
 GST_ANALYTICS_META_API
-gsize gst_analytics_keypoints_mtd_get_dimension(const GstAnalyticsKeypointsMtd *handle);
+gsize gst_analytics_keypoints_mtd_get_dimension (const
+    GstAnalyticsKeypointsMtd * handle);
 
 GST_ANALYTICS_META_API
-gsize gst_analytics_keypoints_mtd_get_confidence_count(const GstAnalyticsKeypointsMtd *handle);
+gsize gst_analytics_keypoints_mtd_get_confidence_count (const
+    GstAnalyticsKeypointsMtd * handle);
 
 GST_ANALYTICS_META_API
-gsize gst_analytics_keypoints_mtd_get_skeleton_count(const GstAnalyticsKeypointsMtd *handle);
+gsize gst_analytics_keypoints_mtd_get_skeleton_count (const
+    GstAnalyticsKeypointsMtd * handle);
 
 GST_ANALYTICS_META_API
-gboolean gst_analytics_keypoints_mtd_get_position(const GstAnalyticsKeypointsMtd *handle, gfloat *position,
-                                                  gsize index);
+gboolean gst_analytics_keypoints_mtd_get_position (const
+    GstAnalyticsKeypointsMtd * handle, gfloat * position, gsize index);
 
 GST_ANALYTICS_META_API
-gboolean gst_analytics_keypoints_mtd_get_confidence(const GstAnalyticsKeypointsMtd *handle, gfloat *confidence,
-                                                    gsize index);
+gboolean gst_analytics_keypoints_mtd_get_confidence (const
+    GstAnalyticsKeypointsMtd * handle, gfloat * confidence, gsize index);
 
 GST_ANALYTICS_META_API
-gboolean gst_analytics_keypoints_mtd_get_skeleton(const GstAnalyticsKeypointsMtd *handle, guint *point_1,
-                                                  guint *point_2, gsize index);
+gboolean gst_analytics_keypoints_mtd_get_skeleton (const
+    GstAnalyticsKeypointsMtd * handle, guint * point_1, guint * point_2,
+    gsize index);
 
 GST_ANALYTICS_META_API
-gboolean gst_analytics_relation_meta_add_keypoints_mtd(GstAnalyticsRelationMeta *instance, const gsize keypoint_count,
-                                                       const gsize keypoint_dimensions, const gfloat *positions,
-                                                       const gfloat *confidences, const gsize skeleton_count,
-                                                       const guint *skeletons, GstAnalyticsKeypointsMtd *keypoint_mtd);
+gboolean
+gst_analytics_relation_meta_add_keypoints_mtd (GstAnalyticsRelationMeta *
+    instance, const gsize keypoint_count, const gsize keypoint_dimensions,
+    const gfloat * positions, const gfloat * confidences,
+    const gsize skeleton_count, const guint * skeletons,
+    GstAnalyticsKeypointsMtd * keypoint_mtd);
 
 G_END_DECLS
-
 #endif // __GST_ANALYTICS_KEYPOINTS_MTD__
