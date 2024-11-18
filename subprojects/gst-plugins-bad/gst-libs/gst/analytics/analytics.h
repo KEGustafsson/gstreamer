@@ -31,6 +31,7 @@
 #include <gst/analytics/gstanalyticsobjectdetectionmtd.h>
 #include <gst/analytics/gstanalyticsobjecttrackingmtd.h>
 #include <gst/analytics/gstanalyticssegmentationmtd.h>
+#include <gst/analytics/gstanalyticskeypointsmtd.h>
 #include <gst/analytics/gsttensormeta.h>
 
 #endif /* __ANALYTICS_H__ */
