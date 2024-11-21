@@ -39,7 +39,7 @@
  * relationship with another metadata type to enhance its content. For example,
  * it can enhance an object detection medatata from #GstAnalyticsODMtd metadata type.
  *
- * Since: 1.24
+ * Since: 1.26
  */
 
 static const GstAnalyticsMtdImpl keypoints_impl = { "keypoints", NULL };
@@ -49,7 +49,7 @@ typedef struct _GstAnalyticsKeypointsData GstAnalyticsKeypointsData;
 struct _GstAnalyticsKeypointsData
 {
   gsize keypoint_count;
-  gsize keypoint_dimensions;    /* 2D or 3D */
+  GstAnalyticsKeypointDimensions keypoint_dimensions;
   gsize confidence_count;
   gsize skeleton_count;
   guint8 data[];                /* must be last, positions + confidence + skeletons */
@@ -62,7 +62,7 @@ struct _GstAnalyticsKeypointsData
  *
  * Returns: opaque id of #GstAnalyticsMtd type
  *
- * Since: 1.24
+ * Since: 1.26
  */
 GstAnalyticsMtdType
 gst_analytics_keypoints_mtd_get_mtd_type (void)
@@ -77,7 +77,7 @@ gst_analytics_keypoints_mtd_get_mtd_type (void)
  * Get number of keypoints
  * Returns: number of keypoints in this instance of keypoint metadata
  *
- * Since: 1.24
+ * Since: 1.26
  */
 gsize
 gst_analytics_keypoints_mtd_get_count (const GstAnalyticsKeypointsMtd * handle)
@@ -97,9 +97,9 @@ gst_analytics_keypoints_mtd_get_count (const GstAnalyticsKeypointsMtd * handle)
  * Get keypoint dimension: 2D or 3D
  * Returns: dimension of keypoints in this instance of keypoint metadata
  *
- * Since: 1.24
+ * Since: 1.26
  */
-gsize
+GstAnalyticsKeypointDimensions
 gst_analytics_keypoints_mtd_get_dimension (const GstAnalyticsKeypointsMtd *
     handle)
 {
@@ -118,7 +118,7 @@ gst_analytics_keypoints_mtd_get_dimension (const GstAnalyticsKeypointsMtd *
  * Get number of confidence scores
  * Returns: number of confidence scores for keypoints
  *
- * Since: 1.24
+ * Since: 1.26
  */
 gsize
 gst_analytics_keypoints_mtd_get_confidence_count (const GstAnalyticsKeypointsMtd
@@ -139,7 +139,7 @@ gst_analytics_keypoints_mtd_get_confidence_count (const GstAnalyticsKeypointsMtd
  * Get number of skeleton links
  * Returns: number of skeleton links in this instance of keypoint metadata
  *
- * Since: 1.24
+ * Since: 1.26
  */
 gsize
 gst_analytics_keypoints_mtd_get_skeleton_count (const GstAnalyticsKeypointsMtd *
@@ -156,13 +156,13 @@ gst_analytics_keypoints_mtd_get_skeleton_count (const GstAnalyticsKeypointsMtd *
 /**
  * gst_analytics_keypoints_mtd_get_position:
  * @handle: instance handle
- * @position: keypoint position, an array size of keypoint dimensions
+ * @position: (array size: keypoint_dimension): xy or xyz coordinates of a keypoint
  * @index: keypoint index, must be < gst_analytics_keypoints_mtd_get_count()
  *
  * Get keypoint position (2D or 3D) for a keypoint at @index
  * Returns: keypoint position for @index, <0.0 if the call failed
  *
- * Since: 1.24
+ * Since: 1.26
  */
 gboolean
 gst_analytics_keypoints_mtd_get_position (const GstAnalyticsKeypointsMtd *
@@ -187,13 +187,13 @@ gst_analytics_keypoints_mtd_get_position (const GstAnalyticsKeypointsMtd *
 /**
  * gst_analytics_keypoints_mtd_get_confidence:
  * @handle: instance handle
- * @position: keypoint confidence (visibility)
+ * @confidence: keypoint confidence (visibility)
  * @index: keypoint index, gst_analytics_keypoints_mtd_get_count()
  *
  * Get keypoint confidence (visibility) for a keypoint at @index
  * Returns: keypoint confidence for @index, <0.0 if the call failed
  *
- * Since: 1.24
+ * Since: 1.26
  */
 gboolean
 gst_analytics_keypoints_mtd_get_confidence (const GstAnalyticsKeypointsMtd *
@@ -218,18 +218,17 @@ gst_analytics_keypoints_mtd_get_confidence (const GstAnalyticsKeypointsMtd *
 /**
  * gst_analytics_keypoints_mtd_get_skeleton:
  * @handle: instance handle
- * @point1: first point of skeleton link
- * @point2: second point of skeleton link
+ * @skeleton: a pair of keypoint indices representing a skeleton link
  * @index: skeleton link index, must be < gst_analytics_keypoints_mtd_get_skeleton_count
  *
- * Get pair of keypoints for a skeleton link at @index
+ * Get pair of keypoint indices for a skeleton link at @index
  * Returns: keypoints pair for skeleton @index, <0.0 if the call failed
  *
- * Since: 1.24
+ * Since: 1.26
  */
 gboolean
 gst_analytics_keypoints_mtd_get_skeleton (const GstAnalyticsKeypointsMtd *
-    handle, guint * point1, guint * point2, gsize index)
+    handle, GstKeypointPair * skeleton, gsize index)
 {
   g_return_val_if_fail (handle, -1.0);
   g_return_val_if_fail (handle->meta != NULL, -1.0);
@@ -238,13 +237,14 @@ gst_analytics_keypoints_mtd_get_skeleton (const GstAnalyticsKeypointsMtd *
   g_return_val_if_fail (keypoints_mtd_data != NULL, -1.0);
   g_return_val_if_fail (keypoints_mtd_data->skeleton_count > index, -1.0);
 
-  guint *skeleton_data = (guint *) ((float *) keypoints_mtd_data->data +
+  GstKeypointPair *skeleton_data =
+      (GstKeypointPair *) ((float *) keypoints_mtd_data->data +
       keypoints_mtd_data->keypoint_count *
       keypoints_mtd_data->keypoint_dimensions +
       keypoints_mtd_data->confidence_count);
 
-  *point1 = skeleton_data[index * 2];
-  *point2 = skeleton_data[index * 2 + 1];
+  skeleton->kp1 = skeleton_data[index].kp1;
+  skeleton->kp2 = skeleton_data[index].kp2;
 
   return TRUE;
 }
@@ -252,31 +252,31 @@ gst_analytics_keypoints_mtd_get_skeleton (const GstAnalyticsKeypointsMtd *
 /**
  * gst_analytics_relation_meta_add_keypoints_mtd:
  * @instance: Instance of #GstAnalyticsRelationMeta where to add classification instance
- * @keypoint_count: nubmer of keypoints to add
+ * @keypoint_count: number of keypoints to add
  * @keypoint_dimensions: dimension of keypoint positions (2D or 3D)
- * @positions: (2D array of keypoint_count x keypoint_dimensions(xyz)):
+ * @positions: (2D array of keypoint_count x keypoint_dimensions):
  * normalized keypoint positions * relative to image or detected object,
  * example: <0.65 (x0), 0.55 (y0), 0.77(x1), 0.1 (x2), ...>
- * @confidence: (1D array of keypoint_count): confidence level of keypoints,
+ * @confidence: (array of keypoint_count): confidence level of keypoints,
  * null pointer if per-keypoint confidence data not available,
  * example: <0.1 (invisible), 0.95 (visible), 0.80(visible), ...>
- * @skeleton_count: nubmer of skeleton lines that connect keypoint points
- * @skeletons: (2D array of skeleton_count x 2):
- * an array of keypoint pair indices confidence level of keypoints,
- * null pointer if per-keypiont confidence data not delivered,
- * example: <0, 2 (connect keypoint 0 and 2), 0, 5 (connect keypoint 0 and 5), ...>
+ * @skeleton_count: number of skeleton segments that connect keypoints
+ * @skeletons: (array of skeleton_count): keypoint pair indices representing skeleton segments,
+ * null pointer if skeleton is not defined
+ * example: < {0, 2}, {0, 5}, ...>
  * @keypoint_mtd: (out) (not nullable): Handle updated to newly added keypoint meta.
  *
  * Add analytic keypoint metadata to @instance.
  * Returns: Added successfully
  *
- * Since: 1.24
+ * Since: 1.26
  */
 gboolean
 gst_analytics_relation_meta_add_keypoints_mtd (GstAnalyticsRelationMeta *
-    instance, const gsize keypoint_count, const gsize keypoint_dimensions,
+    instance, const gsize keypoint_count,
+    const GstAnalyticsKeypointDimensions keypoint_dimensions,
     const gfloat * positions, const gfloat * confidences,
-    const gsize skeleton_count, const guint * skeletons,
+    const gsize skeleton_count, const GstKeypointPair * skeletons,
     GstAnalyticsKeypointsMtd * keypoint_mtd)
 {
   g_return_val_if_fail (instance, FALSE);
