@@ -3,6 +3,7 @@ analytics_sources = files( 'gstanalyticsmeta.c',
                               'gstanalyticsobjectdetectionmtd.c',
                               'gstanalyticsobjecttrackingmtd.c',
                               'gstanalyticssegmentationmtd.c',
+                              'gstanalyticskeypointsmtd.c',
                               'gsttensormeta.c',
                               'gsttensor.c')
 
@@ -13,6 +14,7 @@ analytics_headers = files(    'analytics.h',
                               'gstanalyticsobjectdetectionmtd.h',
                               'gstanalyticsobjecttrackingmtd.h',
                               'gstanalyticssegmentationmtd.h',
+                              'gstanalyticskeypointsmtd.h',
                               'gsttensormeta.h',
                               'gsttensor.h')
 install_headers(analytics_headers, subdir : 'gstreamer-1.0/gst/analytics')
