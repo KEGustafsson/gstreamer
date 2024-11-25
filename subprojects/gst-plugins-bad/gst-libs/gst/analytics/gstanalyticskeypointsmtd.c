@@ -146,6 +146,7 @@ gst_analytics_relation_meta_add_keypoints_mtd (GstAnalyticsRelationMeta *
       keypoints_mtd);
 
   // fill in keypoint positions, confidence levels and skeletons
+  keypoints_mtd_data->keypoint_count = keypoint_count;
   memcpy (keypoints_mtd_data->data, keypoints,
       keypoint_count * sizeof (GstKeypoint));
 
@@ -167,7 +168,7 @@ gst_analytics_relation_meta_add_keypoints_mtd (GstAnalyticsRelationMeta *
  */
 
 static const GstAnalyticsMtdImpl keypoints_info_impl =
-    { "keypoints_info", NULL, {NULL} };
+    { "keypoints_info", NULL };
 
 typedef struct _GstAnalyticsKeypointInfoData GstAnalyticsKeypointsInfoData;
 
@@ -328,11 +329,11 @@ gst_analytics_relation_meta_add_keypoints_info_mtd (GstAnalyticsRelationMeta *
   if (has_skeletons)
     data_size += sizeof (GstKeypointPair) * skeleton_count;
 
-  gsize size = sizeof (GstAnalyticsKeypointsData) + data_size;
+  gsize size = sizeof (GstAnalyticsKeypointsInfoData) + data_size;
 
   GstAnalyticsKeypointsInfoData *keypoints_info_mtd_data =
       (GstAnalyticsKeypointsInfoData *)
-      gst_analytics_relation_meta_add_mtd (instance, &keypoints_impl, size,
+      gst_analytics_relation_meta_add_mtd (instance, &keypoints_info_impl, size,
       keypoints_info_mtd);
 
   if (keypoints_info_mtd_data) {
