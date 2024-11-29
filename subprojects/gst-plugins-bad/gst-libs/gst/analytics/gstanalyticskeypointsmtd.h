@@ -47,15 +47,15 @@ typedef struct _GstAnalyticsMtd GstAnalyticsKeypointsMtd;
 
 /**
  * GstKeypoint:
- * @x: x coordinate of a keypoint, image domain.
- * @y: y coordinate of a keypoint, image domain.
+ * @x: absolute x coordinate of a keypoint in image domain.
+ * @y: absolute y coordinate of a keypoint in image domain.
  * @z: (3D only, use 0.0f for 2D) normalized depth coordinate of a keypoint.
  * @v: visibility of a kepoint, normalized <0.0f - not visible, 1.0f - fully visible>.
  * */
 typedef struct
 {
-  gfloat x;                     // TODO -change to guint
-  gfloat y;                     // TODO -change to guint
+  guint x;
+  guint y;
   gfloat z;
   gfloat v;
 } GstKeypoint;

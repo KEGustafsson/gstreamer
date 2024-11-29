@@ -25,7 +25,7 @@
 #endif
 
 #include "gstanalyticskeypointsmtd.h"
-#include <string.h>
+#include <gst/video/video.h>
 
 /**
  * SECTION:gstanalyticskeypointsmtd
@@ -42,8 +42,6 @@
  * Since: 1.26
  */
 
-static const GstAnalyticsMtdImpl keypoints_impl = { "keypoints", NULL };
-
 typedef struct _GstAnalyticsKeypointsData GstAnalyticsKeypointsData;
 
 struct _GstAnalyticsKeypointsData
@@ -51,6 +49,39 @@ struct _GstAnalyticsKeypointsData
   gsize keypoint_count;
   guint8 data[];                /* must be last */
 };
+
+static gboolean
+gst_analytics_keypoints_mtd_meta_transform (GstBuffer * transbuf,
+    GstAnalyticsMtd * transmtd, GstBuffer * buffer, GQuark type, gpointer data)
+{
+  (void) transbuf;
+  (void) buffer;
+
+  if (GST_VIDEO_META_TRANSFORM_IS_SCALE (type)) {
+    GstVideoMetaTransform *trans = data;
+    gint ow, oh, nw, nh;
+    GstAnalyticsKeypointsData *keypoints_mtd_data;
+
+    ow = GST_VIDEO_INFO_WIDTH (trans->in_info);
+    nw = GST_VIDEO_INFO_WIDTH (trans->out_info);
+    oh = GST_VIDEO_INFO_HEIGHT (trans->in_info);
+    nh = GST_VIDEO_INFO_HEIGHT (trans->out_info);
+
+    keypoints_mtd_data =
+        gst_analytics_relation_meta_get_mtd_data (transmtd->meta, transmtd->id);
+    GstKeypoint *keypoints = (GstKeypoint *) keypoints_mtd_data->data;
+
+    for (gsize k = 0; k < keypoints_mtd_data->keypoint_count; k++) {
+      keypoints[k].x = keypoints[k].x * nw / ow;
+      keypoints[k].y = keypoints[k].y * nh / oh;
+    }
+  }
+
+  return TRUE;
+}
+
+static const GstAnalyticsMtdImpl keypoints_impl =
+    { "keypoints", gst_analytics_keypoints_mtd_meta_transform };
 
 /**
  * gst_analytics_keypoints_mtd_get_mtd_type:
