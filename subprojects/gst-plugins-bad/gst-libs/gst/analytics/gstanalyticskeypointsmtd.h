@@ -1,6 +1,5 @@
 /* GStreamer
  * Copyright (C) 2024 Intel Corporation
- *  @author: Tomasz Janczak <tomasz.janczak@intel.com>
  *
  * gstanalyticskeypointsmtd.h
  *
@@ -29,27 +28,28 @@
 
 #include <gst/gst.h>
 #include <gst/analytics/analytics-meta-prelude.h>
+#include <gst/analytics/gstanalyticsclassificationmtd.h>
 #include <gst/analytics/gstanalyticsmeta.h>
 
 G_BEGIN_DECLS
 /**
- * GstAnalyticsKeypointsMtd:
+ * GstAnalyticsKeypointMtd:
  * @id: Instance identifier.
  * @meta: Instance of #GstAnalyticsRelationMeta where the analysis-metadata
  * identified by @id is stored.
  *
- * Handle containing data required to use gst_analytics_keypoints_mtd APIs.
+ * Handle to #GstAnalyticsKeypoint data structure.
  * This type is generally expected to be allocated on the stack.
  *
  * Since: 1.26
  */
-typedef struct _GstAnalyticsMtd GstAnalyticsKeypointsMtd;
+typedef struct _GstAnalyticsMtd GstAnalyticsKeypointMtd;
 
 /**
- * GstKeypoint:
- * @x: absolute x coordinate of a keypoint in image domain.
- * @y: absolute y coordinate of a keypoint in image domain.
- * @z: (3D only, use 0.0f for 2D) normalized depth coordinate of a keypoint.
+ * GstAnalyticsKeypoint:
+ * @x: zero-based absolute x pixel coordinate of a keypoint relative to image upper-left corner.
+ * @y: zero-based absolute y pixel coordinate of a keypoint relative to image upper-left corner.
+ * @z: normalized depth coordinate of a keypoint, relative to keypoint group center (use 0.0f for 2D keypoints).
  * @v: visibility of a kepoint, normalized <0.0f - not visible, 1.0f - fully visible>.
  * */
 typedef struct
@@ -58,40 +58,36 @@ typedef struct
   guint y;
   gfloat z;
   gfloat v;
-} GstKeypoint;
+} GstAnalyticsKeypoint;
 
 GST_ANALYTICS_META_API
-GstAnalyticsMtdType gst_analytics_keypoints_mtd_get_mtd_type (void);
+GstAnalyticsMtdType gst_analytics_keypoint_mtd_get_mtd_type (void);
 
 GST_ANALYTICS_META_API
-gsize gst_analytics_keypoints_mtd_get_count (const GstAnalyticsKeypointsMtd
-    * handle);
-
-GST_ANALYTICS_META_API
-gboolean gst_analytics_keypoints_mtd_get_keypoint (const
-    GstAnalyticsKeypointsMtd * handle, GstKeypoint * keypoint, gsize index);
+gboolean gst_analytics_keypoint_mtd_get (const GstAnalyticsKeypointMtd *
+    handle, GstAnalyticsKeypoint * keypoint);
 
 GST_ANALYTICS_META_API
 gboolean
-gst_analytics_relation_meta_add_keypoints_mtd (GstAnalyticsRelationMeta *
-    instance, const gsize keypoint_count, const GstKeypoint * keypoints,
-    GstAnalyticsKeypointsMtd * keypoints_mtd);
+gst_analytics_relation_meta_add_keypoint_mtd (GstAnalyticsRelationMeta *
+    instance, const GstAnalyticsKeypoint * keypoint,
+    GstAnalyticsKeypointMtd * keypoint_mtd);
 
 /**
- * GstAnalyticsKeypointsInfoMtd:
+ * GstAnalyticsKeypointSkeletonMtd:
  * @id: Instance identifier.
  * @meta: Instance of #GstAnalyticsRelationMeta where the analysis-metadata
  * identified by @id is stored.
  *
- * Handle containing data required to use gst_analytics_keypoint_info_mtd APIs.
+ * Handle containing data required to use gst_analytics_keypoint_skeleton_mtd APIs.
  * This type is generally expected to be allocated on the stack.
  *
  * Since: 1.26
  */
-typedef struct _GstAnalyticsMtd GstAnalyticsKeypointsInfoMtd;
+typedef struct _GstAnalyticsMtd GstAnalyticsKeypointSkeletonMtd;
 
 /**
- * GstKeypointPair:
+ * GstAnalyticsKeypointPair:
  * @kp1: index of the first keypoint in a skeleton link.
  * @kp2: index of the second keypoint in a skeleton link.
  *
@@ -101,34 +97,66 @@ typedef struct
 {
   guint kp1;
   guint kp2;
-} GstKeypointPair;
+} GstAnalyticsKeypointPair;
 
 GST_ANALYTICS_META_API
-GstAnalyticsMtdType gst_analytics_keypoints_info_mtd_get_mtd_type (void);
+GstAnalyticsMtdType gst_analytics_keypoint_skeleton_mtd_get_mtd_type (void);
 
 GST_ANALYTICS_META_API
-gsize gst_analytics_keypoints_info_mtd_get_name_count (const
-    GstAnalyticsKeypointsInfoMtd * handle);
+gsize gst_analytics_keypoint_skeleton_mtd_get_count (const
+    GstAnalyticsKeypointSkeletonMtd * handle);
 
 GST_ANALYTICS_META_API
-gsize gst_analytics_keypoints_info_mtd_get_skeleton_count (const
-    GstAnalyticsKeypointsInfoMtd * handle);
-
-GST_ANALYTICS_META_API
-GQuark gst_analytics_keypoints_info_mtd_get_name (const
-    GstAnalyticsKeypointsInfoMtd * handle, gsize index);
-
-GST_ANALYTICS_META_API
-gboolean gst_analytics_keypoints_info_mtd_get_skeleton (const
-    GstAnalyticsKeypointsInfoMtd * handle, GstKeypointPair * skeleton,
-    gsize index);
+gboolean gst_analytics_keypoint_skeleton_mtd_get (const
+    GstAnalyticsKeypointSkeletonMtd * handle,
+    GstAnalyticsKeypointPair * segment, gsize index);
 
 GST_ANALYTICS_META_API
 gboolean
-gst_analytics_relation_meta_add_keypoints_info_mtd (GstAnalyticsRelationMeta *
-    instance, const gsize keypoint_count, const GQuark * names,
-    const gsize skeleton_count, const GstKeypointPair * skeletons,
-    GstAnalyticsKeypointsInfoMtd * keypoints_info_mtd);
+gst_analytics_relation_meta_add_keypoint_skeleton_mtd (GstAnalyticsRelationMeta
+    * instance, const gsize skeleton_count,
+    const GstAnalyticsKeypointPair * skeletons,
+    GstAnalyticsKeypointSkeletonMtd * keypoint_skeleton_mtd);
+
+/**
+ * GstAnalyticsKeypointGroupMtd:
+ * @id: Instance identifier.
+ * @meta: Instance of #GstAnalyticsRelationMeta where the analysis-metadata
+ * identified by @id is stored.
+ *
+ * Handle containing data required to use gst_analytics_keypointgroup_mtd APIs.
+ * This type is generally expected to be allocated on the stack.
+ *
+ * Since: 1.26
+ */
+typedef struct _GstAnalyticsMtd GstAnalyticsKeypointGroupMtd;
+
+GST_ANALYTICS_META_API
+GstAnalyticsMtdType gst_analytics_keypointgroup_mtd_get_mtd_type (void);
+
+GST_ANALYTICS_META_API
+gsize gst_analytics_keypointgroup_mtd_get_count (const
+    GstAnalyticsKeypointGroupMtd * handle);
+
+GST_ANALYTICS_META_API
+gboolean gst_analytics_keypointgroup_mtd_get_keypoint_mtd (const
+    GstAnalyticsKeypointGroupMtd * handle,
+    GstAnalyticsKeypointMtd * keypoint_mtd, gsize index);
+
+GST_ANALYTICS_META_API
+gboolean
+gst_analytics_relation_meta_add_keypointgroup_mtd (GstAnalyticsRelationMeta *
+    instance, const gsize keypoint_count,
+    const GstAnalyticsKeypointMtd * keypoints,
+    GstAnalyticsKeypointGroupMtd * keypoints_mtd);
+
+GST_ANALYTICS_META_API
+gboolean
+gst_analytics_relation_meta_set_keypointgroup_relations
+    (GstAnalyticsRelationMeta * instance,
+    GstAnalyticsKeypointGroupMtd * keypoint_group,
+    GstAnalyticsClsMtd * keypoint_names,
+    GstAnalyticsKeypointSkeletonMtd * keypoint_skeleton);
 
 G_END_DECLS
-#endif // __GST_ANALYTICS_KEYPOINTS_MTD__
+#endif // __gst_analytics_keypointgroup_MTD__

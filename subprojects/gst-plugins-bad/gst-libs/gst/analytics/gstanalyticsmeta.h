@@ -173,6 +173,9 @@ GstAnalyticsRelationMetaInitParams;
  * @GST_ANALYTICS_REL_TYPE_N_TO_N: Used to express relations between two groups
  *    where each group's components correspond to the respective component in the
  *    other group. Since: 1.26
+ * @GST_ANALYTICS_REL_TYPE_CATEGORY: Used to express relations between the results
+ *    of the frame analysis and the static data describing the model, corresponding
+ *    to the COCO category metadata. Since: 1.26
  * @GST_ANALYTICS_REL_TYPE_ANY: Only use for criteria.
  *
  * Since: 1.24
@@ -192,6 +195,15 @@ typedef enum
    * Since: 1.26
    */
   GST_ANALYTICS_REL_TYPE_N_TO_N = (1 << 4),
+  /**
+   * GST_ANALYTICS_REL_TYPE_CATEGORY:
+   *
+   * Used to express relations between the results of the frame analysis and the static data
+   * describing the model, corresponding to the COCO category metadata.
+   *
+   * Since: 1.26
+   */
+  GST_ANALYTICS_REL_TYPE_CATEGORY = (1 << 5),
   GST_ANALYTICS_REL_TYPE_ANY = G_MAXINT
 } GstAnalyticsRelTypes;
 
