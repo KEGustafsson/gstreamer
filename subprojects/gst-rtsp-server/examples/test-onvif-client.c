@@ -113,7 +113,7 @@ pad_added_cb (GstElement * src, GstPad * srcpad, GstElement * peer)
 }
 
 static gboolean
-setup (Context * ctx)
+setup (Context *ctx)
 {
   GstElement *onvifparse, *queue, *vdepay, *vdec, *vconv, *toverlay, *tee,
       *vqueue;
@@ -207,7 +207,7 @@ get_current_position (Context *ctx, gboolean reverse)
 }
 
 static GstEvent *
-translate_seek_parameters (Context * ctx, SeekParameters * seek_params)
+translate_seek_parameters (Context *ctx, SeekParameters *seek_params)
 {
   GstEvent *ret = NULL;
   gchar *range_str = NULL;
@@ -305,7 +305,7 @@ static void prompt_on (Context * ctx);
 static void prompt_off (Context * ctx);
 
 static gboolean
-cmd_help (Context * ctx, gchar * arg, gboolean * async)
+cmd_help (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
   guint i;
@@ -320,7 +320,7 @@ cmd_help (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_pause (Context * ctx, gchar * arg, gboolean * async)
+cmd_pause (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret;
   GstStateChangeReturn state_ret;
@@ -336,7 +336,7 @@ cmd_pause (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_play (Context * ctx, gchar * arg, gboolean * async)
+cmd_play (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret;
   GstStateChangeReturn state_ret;
@@ -352,7 +352,7 @@ cmd_play (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-do_seek (Context * ctx)
+do_seek (Context *ctx)
 {
   gboolean ret = FALSE;
   GstEvent *event;
@@ -383,7 +383,7 @@ done:
 }
 
 static gboolean
-cmd_reverse (Context * ctx, gchar * arg, gboolean * async)
+cmd_reverse (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
 
@@ -399,7 +399,7 @@ cmd_reverse (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_range (Context * ctx, gchar * arg, gboolean * async)
+cmd_range (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
 
@@ -417,7 +417,7 @@ cmd_range (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_speed (Context * ctx, gchar * arg, gboolean * async)
+cmd_speed (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = FALSE;
   gchar *endptr = NULL;
@@ -441,7 +441,7 @@ done:
 }
 
 static gboolean
-cmd_frames (Context * ctx, gchar * arg, gboolean * async)
+cmd_frames (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
 
@@ -456,7 +456,7 @@ cmd_frames (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_rate_control (Context * ctx, gchar * arg, gboolean * async)
+cmd_rate_control (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = FALSE;
 
@@ -483,7 +483,7 @@ done:
 }
 
 static gboolean
-cmd_step_forward (Context * ctx, gchar * arg, gboolean * async)
+cmd_step_forward (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = FALSE;
   GstEvent *event;
@@ -505,7 +505,7 @@ done:
 }
 
 static void
-handle_command (Context * ctx, gchar * cmd)
+handle_command (Context *ctx, gchar *cmd)
 {
   gchar **split;
   guint i;
@@ -552,7 +552,7 @@ done:
 }
 
 static gboolean
-io_callback (GIOChannel * io, GIOCondition condition, Context * ctx)
+io_callback (GIOChannel *io, GIOCondition condition, Context *ctx)
 {
   gboolean ret = TRUE;
   gchar *str;
@@ -601,7 +601,7 @@ io_callback (GIOChannel * io, GIOCondition condition, Context * ctx)
 #endif /* STDIN_FILENO */
 
 static void
-prompt_on (Context * ctx)
+prompt_on (Context *ctx)
 {
   g_assert (!ctx->io);
   ctx->io = g_io_channel_unix_new (STDIN_FILENO);
@@ -611,7 +611,7 @@ prompt_on (Context * ctx)
 }
 
 static void
-prompt_off (Context * ctx)
+prompt_off (Context *ctx)
 {
   g_assert (ctx->io);
   g_source_remove (ctx->io_watch_id);
@@ -620,7 +620,7 @@ prompt_off (Context * ctx)
 }
 
 static gboolean
-bus_message_cb (GstBus * bus, GstMessage * message, Context * ctx)
+bus_message_cb (GstBus *bus, GstMessage *message, Context *ctx)
 {
   switch (GST_MESSAGE_TYPE (message)) {
     case GST_MESSAGE_STATE_CHANGED:{
