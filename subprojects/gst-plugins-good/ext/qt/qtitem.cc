@@ -72,6 +72,8 @@ struct _QtGLVideoItemPrivate
   GstBuffer *buffer;
   GstCaps *new_caps;
   GstCaps *caps;
+  gboolean caps_change;
+
   GstVideoInfo new_v_info;
   GstGLTextureTarget new_tex_target;
 
@@ -355,7 +357,10 @@ QtGLVideoItem::updatePaintNode(QSGNode * oldNode,
     old_buffer = NULL;
   }
 
-  tex->setCaps (this->priv->caps);
+  if (this->priv->caps_change) {
+    tex->setCaps (this->priv->caps);
+    this->priv->caps_change = FALSE;
+  }
   tex->setBuffer (this->priv->buffer);
   texNode->markDirty(QSGNode::DirtyMaterial);
 
@@ -690,6 +695,7 @@ QtGLVideoItemInterface::setBuffer (GstBuffer * buffer)
     GST_DEBUG ("%p caps change from %" GST_PTR_FORMAT " to %" GST_PTR_FORMAT,
         this, qt_item->priv->caps, qt_item->priv->new_caps);
     gst_caps_take (&qt_item->priv->caps, qt_item->priv->new_caps);
+    qt_item->priv->caps_change = TRUE;
     qt_item->priv->new_caps = NULL;
     qt_item->priv->v_info = qt_item->priv->new_v_info;
     qt_item->priv->tex_target = qt_item->priv->new_tex_target;
@@ -827,7 +833,14 @@ QtGLVideoItemInterface::setCaps (GstCaps * caps)
   if (qt_item == NULL)
     return FALSE;
 
-  if (qt_item->priv->caps && gst_caps_is_equal_fixed (qt_item->priv->caps, caps))
+  // Check if equal to the current bound caps
+  if (qt_item->priv->caps
+      && gst_caps_is_equal_fixed (qt_item->priv->caps, caps))
+    return TRUE;
+
+  // Check if equal to pending caps not yet processed by Qt
+  if (qt_item->priv->new_caps
+      && gst_caps_is_equal_fixed (qt_item->priv->new_caps, caps))
     return TRUE;
 
   if (!gst_video_info_from_caps (&v_info, caps))
