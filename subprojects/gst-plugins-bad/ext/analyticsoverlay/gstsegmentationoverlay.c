@@ -669,7 +669,7 @@ gst_segmentation_overlay_transform_frame_ip (GstVideoFilter * filter,
        * segment id. */
       related_state = NULL;
       if (gst_analytics_relation_meta_get_direct_related (rmeta, rlt_seg_mtd.id,
-              GST_ANALYTICS_REL_TYPE_RELATE_TO,
+              GST_ANALYTICS_REL_TYPE_N_TO_N,
               gst_analytics_cls_mtd_get_mtd_type (), &related_state,
               &rlt_cls_mtd)) {
         clsmtd = &rlt_cls_mtd;
