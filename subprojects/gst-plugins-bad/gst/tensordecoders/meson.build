@@ -3,7 +3,7 @@ tensordecoders_sources = [
   'gstssdobjectdetector.c',
   'gstclassifiertensordecoder.c',
   'gstfacedetectortensordecoder.c'
-  'gstfastsamtensordecoder.c'
+  'gstyolotensordecoder.c'
 ]
 
 tensordecoders_headers = [
