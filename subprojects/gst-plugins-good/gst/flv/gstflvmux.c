@@ -1933,10 +1933,9 @@ gst_flv_mux_write_buffer (GstFlvMux * mux, GstFlvMuxPad * pad,
         case GST_AV1_OBU_SEQUENCE_HEADER:
           gst_flv_mux_parse_obu_sequence_header (mux, pad, &obu);
           partial_buffer =
-              gst_buffer_new_wrapped_full (GST_MEMORY_FLAG_READONLY |
-              GST_MEMORY_FLAG_PHYSICALLY_CONTIGUOUS, map.data + total_consumed,
-              map.size - total_consumed, 0, map.size - total_consumed, NULL,
-              NULL);
+              gst_buffer_new_wrapped_full (GST_MEMORY_FLAG_READONLY,
+              map.data + total_consumed, map.size - total_consumed, 0,
+              map.size - total_consumed, NULL, NULL);
 
           if (!pad->seq_header_sent) {
             tag =
