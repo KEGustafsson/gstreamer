@@ -30,6 +30,15 @@
 
 G_BEGIN_DECLS
 
+#define MESSAGE_HEADER_SIZE 11
+#define VIDEO_TAG_HEADER_SIZE 1
+#define VIDEO_HEADER_SIZE 4
+#define VIDEO_EX_HEADER_SIZE 4
+#define PREVIOUS_TAG_SIZE_SIZE 4
+
+#define VIDEO_MESSAGE_TYPE 9
+#define AUDIO_MESSAGE_TYPE 8
+
 #define GST_TYPE_FLV_MUX_PAD (gst_flv_mux_pad_get_type())
 #define GST_FLV_MUX_PAD(obj) (G_TYPE_CHECK_INSTANCE_CAST((obj),GST_TYPE_FLV_MUX_PAD, GstFlvMuxPad))
 #define GST_FLV_MUX_PAD_CAST(obj) ((GstFlvMuxPad *)(obj))

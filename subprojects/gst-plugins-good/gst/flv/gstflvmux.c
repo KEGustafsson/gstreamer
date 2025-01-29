@@ -1292,21 +1292,20 @@ gst_flv_mux_av1_buffer_to_tag (GstFlvMux * mux, GstBuffer * buffer,
     bsize = map.size;
   }
 
-  size = 11;
-  size += 1;
+  size = MESSAGE_HEADER_SIZE;
+  size += VIDEO_TAG_HEADER_SIZE + VIDEO_EX_HEADER_SIZE;
   if (is_codec_data)
-    size += 4 + sizeof (AV1CodecConfigurationRecord) + bsize;
-  else
-    size += 4 + bsize;
-  size += 4;
+    size += sizeof (AV1CodecConfigurationRecord);
+  size += bsize + PREVIOUS_TAG_SIZE_SIZE;
 
   _gst_buffer_new_and_alloc (size, &tag, &data);
   memset (data, 0, size);
 
-  data[0] = 9;
-  data[1] = ((size - 11 - 4) >> 16) & 0xff;
-  data[2] = ((size - 11 - 4) >> 8) & 0xff;
-  data[3] = ((size - 11 - 4) >> 0) & 0xff;
+  data[0] = VIDEO_MESSAGE_TYPE;
+  data[1] =
+      ((size - MESSAGE_HEADER_SIZE - PREVIOUS_TAG_SIZE_SIZE) >> 16) & 0xff;
+  data[2] = ((size - MESSAGE_HEADER_SIZE - PREVIOUS_TAG_SIZE_SIZE) >> 8) & 0xff;
+  data[3] = ((size - MESSAGE_HEADER_SIZE - PREVIOUS_TAG_SIZE_SIZE) >> 0) & 0xff;
 
   GST_WRITE_UINT24_BE (data + 4, dts);
   data[7] = (((guint) dts) >> 24) & 0xff;
@@ -1331,19 +1330,23 @@ gst_flv_mux_av1_buffer_to_tag (GstFlvMux * mux, GstBuffer * buffer,
   GST_WRITE_UINT32_BE (data + 12, pad->fourcc);
 
   if (is_codec_data) {
-    memcpy (data + 11 + 1 + 4, &pad->av1_codec_config,
+    memcpy (data + MESSAGE_HEADER_SIZE + VIDEO_TAG_HEADER_SIZE +
+        VIDEO_EX_HEADER_SIZE, &pad->av1_codec_config,
         sizeof (AV1CodecConfigurationRecord));
 
-    memcpy (data + 11 + 1 + 4 + sizeof (AV1CodecConfigurationRecord), bdata,
+    memcpy (data + MESSAGE_HEADER_SIZE + VIDEO_TAG_HEADER_SIZE +
+        VIDEO_EX_HEADER_SIZE + sizeof (AV1CodecConfigurationRecord), bdata,
         bsize);
   } else {
-    memcpy (data + 11 + 1 + 4, bdata, bsize);
+    memcpy (data + MESSAGE_HEADER_SIZE + VIDEO_TAG_HEADER_SIZE +
+        VIDEO_EX_HEADER_SIZE, bdata, bsize);
   }
 
   if (buffer)
     gst_buffer_unmap (buffer, &map);
 
-  GST_WRITE_UINT32_BE (data + size - 4, size - 4);
+  GST_WRITE_UINT32_BE (data + size - PREVIOUS_TAG_SIZE_SIZE,
+      size - PREVIOUS_TAG_SIZE_SIZE);
 
   return tag;
 
@@ -1366,11 +1369,11 @@ gst_flv_mux_default_buffer_to_tag (GstFlvMux * mux, GstBuffer * buffer,
     bsize = map.size;
   }
 
-  size = 11;
+  size = MESSAGE_HEADER_SIZE;
   if (mux->video_pad == pad) {
-    size += 1;
+    size += VIDEO_TAG_HEADER_SIZE;
     if (pad->codec == 7)
-      size += 4 + bsize;
+      size += VIDEO_HEADER_SIZE + bsize;
     else
       size += bsize;
   } else {
@@ -1380,15 +1383,16 @@ gst_flv_mux_default_buffer_to_tag (GstFlvMux * mux, GstBuffer * buffer,
     else
       size += bsize;
   }
-  size += 4;
+  size += PREVIOUS_TAG_SIZE_SIZE;
 
   _gst_buffer_new_and_alloc (size, &tag, &data);
   memset (data, 0, size);
 
-  data[0] = (mux->video_pad == pad) ? 9 : 8;
-  data[1] = ((size - 11 - 4) >> 16) & 0xff;
-  data[2] = ((size - 11 - 4) >> 8) & 0xff;
-  data[3] = ((size - 11 - 4) >> 0) & 0xff;
+  data[0] = (mux->video_pad == pad) ? VIDEO_MESSAGE_TYPE : AUDIO_MESSAGE_TYPE;
+  data[1] =
+      ((size - MESSAGE_HEADER_SIZE - PREVIOUS_TAG_SIZE_SIZE) >> 16) & 0xff;
+  data[2] = ((size - MESSAGE_HEADER_SIZE - PREVIOUS_TAG_SIZE_SIZE) >> 8) & 0xff;
+  data[3] = ((size - MESSAGE_HEADER_SIZE - PREVIOUS_TAG_SIZE_SIZE) >> 0) & 0xff;
 
   GST_WRITE_UINT24_BE (data + 4, dts);
   data[7] = (((guint) dts) >> 24) & 0xff;
@@ -1416,9 +1420,10 @@ gst_flv_mux_default_buffer_to_tag (GstFlvMux * mux, GstBuffer * buffer,
         data[12] = 1;
         GST_WRITE_UINT24_BE (data + 13, cts);
       }
-      memcpy (data + 11 + 1 + 4, bdata, bsize);
+      memcpy (data + MESSAGE_HEADER_SIZE + VIDEO_TAG_HEADER_SIZE + 4, bdata,
+          bsize);
     } else {
-      memcpy (data + 11 + 1, bdata, bsize);
+      memcpy (data + MESSAGE_HEADER_SIZE + 1, bdata, bsize);
     }
   } else {
     data[11] |= (pad->codec << 4) & 0xf0;
@@ -1433,16 +1438,17 @@ gst_flv_mux_default_buffer_to_tag (GstFlvMux * mux, GstBuffer * buffer,
     if (pad->codec == 10) {
       data[12] = is_codec_data ? 0 : 1;
 
-      memcpy (data + 11 + 1 + 1, bdata, bsize);
+      memcpy (data + MESSAGE_HEADER_SIZE + 1 + 1, bdata, bsize);
     } else {
-      memcpy (data + 11 + 1, bdata, bsize);
+      memcpy (data + MESSAGE_HEADER_SIZE + 1, bdata, bsize);
     }
   }
 
   if (buffer)
     gst_buffer_unmap (buffer, &map);
 
-  GST_WRITE_UINT32_BE (data + size - 4, size - 4);
+  GST_WRITE_UINT32_BE (data + size - PREVIOUS_TAG_SIZE_SIZE,
+      size - PREVIOUS_TAG_SIZE_SIZE);
 
   return tag;
 }

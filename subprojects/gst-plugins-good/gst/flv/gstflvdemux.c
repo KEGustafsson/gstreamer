@@ -1197,7 +1197,7 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
       GST_FLOW_ERROR);
 
   /* Error out on tags with too small headers */
-  if (gst_buffer_get_size (buffer) < 11) {
+  if (gst_buffer_get_size (buffer) < MESSAGE_HEADER_SIZE) {
     GST_ERROR_OBJECT (demux, "Too small tag size (%" G_GSIZE_FORMAT ")",
         gst_buffer_get_size (buffer));
     return GST_FLOW_ERROR;
@@ -1220,7 +1220,7 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
   flags = GST_READ_UINT8 (data + 7);
 
   /* Silently skip buffers with no data */
-  if (map.size == 11)
+  if (map.size == MESSAGE_HEADER_SIZE)
     goto beach;
 
   /* Channels */
@@ -2015,15 +2015,16 @@ gst_flv_demux_parse_tag_timestamp (GstFlvDemux * demux, gboolean index,
 
   tag_data_size = GST_READ_UINT24_BE (data + 1);
 
-  if (size >= tag_data_size + 11 + 4) {
-    if (GST_READ_UINT32_BE (data + tag_data_size + 11) != tag_data_size + 11) {
+  if (size >= tag_data_size + MESSAGE_HEADER_SIZE + 4) {
+    if (GST_READ_UINT32_BE (data + tag_data_size + MESSAGE_HEADER_SIZE) !=
+        tag_data_size + MESSAGE_HEADER_SIZE) {
       GST_WARNING_OBJECT (demux, "Invalid tag size");
       goto exit;
     }
   }
 
   if (tag_size)
-    *tag_size = tag_data_size + 11 + 4;
+    *tag_size = tag_data_size + MESSAGE_HEADER_SIZE + 4;
 
   data += 4;
 
@@ -2076,7 +2077,7 @@ gst_flv_demux_parse_tag_type (GstFlvDemux * demux, GstBuffer * buffer)
   /* Tag size is 1 byte of type + 3 bytes of size + 7 bytes + tag data size +
    * 4 bytes of previous tag size */
   demux->tag_data_size = GST_READ_UINT24_BE (map.data + 1);
-  demux->tag_size = demux->tag_data_size + 11;
+  demux->tag_size = demux->tag_data_size + MESSAGE_HEADER_SIZE;
 
   GST_LOG_OBJECT (demux, "tag data size is %" G_GUINT64_FORMAT,
       demux->tag_data_size);
@@ -2835,11 +2836,11 @@ gst_flv_demux_get_metadata (GstFlvDemux * demux)
   /* a consistency check */
   gst_buffer_map (buffer, &map, GST_MAP_READ);
   size = GST_READ_UINT24_BE (map.data + 1);
-  if (size != tag_size - 11) {
+  if (size != tag_size - MESSAGE_HEADER_SIZE) {
     gst_buffer_unmap (buffer, &map);
     GST_DEBUG_OBJECT (demux,
         "tag size %" G_GSIZE_FORMAT ", expected %" G_GSIZE_FORMAT
-        ", corrupt or truncated file", size, tag_size - 11);
+        ", corrupt or truncated file", size, tag_size - MESSAGE_HEADER_SIZE);
     goto exit;
   }
 
