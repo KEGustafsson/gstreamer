@@ -1948,6 +1948,8 @@ gst_flv_mux_write_buffer (GstFlvMux * mux, GstFlvMuxPad * pad,
           }
           ret |= gst_flv_mux_push (mux, tag);
           gst_buffer_unref (partial_buffer);
+
+          /* If we find a sequence header this is the only thing we send */
           goto buffer_unmap;
           break;
         default:
