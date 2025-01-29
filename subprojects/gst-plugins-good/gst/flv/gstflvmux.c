@@ -1303,7 +1303,7 @@ gst_flv_mux_av1_buffer_to_tag (GstFlvMux * mux, GstBuffer * buffer,
   _gst_buffer_new_and_alloc (size, &tag, &data);
   memset (data, 0, size);
 
-  data[0] = (mux->video_pad == pad) ? 9 : 8;
+  data[0] = 9;
   data[1] = ((size - 11 - 4) >> 16) & 0xff;
   data[2] = ((size - 11 - 4) >> 8) & 0xff;
   data[3] = ((size - 11 - 4) >> 0) & 0xff;
