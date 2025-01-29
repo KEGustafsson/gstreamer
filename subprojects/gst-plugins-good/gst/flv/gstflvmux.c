@@ -53,7 +53,7 @@ GST_DEBUG_CATEGORY_STATIC (flvmux_debug);
 #define GST_CAT_DEFAULT flvmux_debug
 
 
-#define AV1_FOURCC ((guint32)'a' << 24 | (guint32)'v' << 16 | (guint32)'0' << 8 | (guint32)'1')
+#define AV1_FOURCC GST_MAKE_FOURCC ('a', 'v', '0', '1')
 
 
 enum

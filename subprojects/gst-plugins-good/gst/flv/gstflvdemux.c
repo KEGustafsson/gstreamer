@@ -1531,7 +1531,7 @@ gst_flv_demux_video_negotiate (GstFlvDemux * demux, guint32 codec_tag,
     }
   } else {
     switch (fourcc) {
-      case 'a' << 24 | 'v' << 16 | '0' << 8 | '1':
+      case GST_MAKE_FOURCC ('a', 'v', '0', '1'):
         caps =
             gst_caps_new_simple ("video/x-av1", "stream-format", G_TYPE_STRING,
             "obu-stream", NULL);
@@ -1741,9 +1741,9 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
         "(flags %02X)", codec_tag, keyframe, flags);
   } else {
     fourcc = GST_READ_UINT32_BE (data + 8);
-    GST_LOG_OBJECT (demux, "video tag with extended header, fourcc: %c%c%c%c",
-        (fourcc >> 24) & 0xFF, (fourcc >> 16) & 0xFF, (fourcc >> 8) & 0xFF,
-        fourcc & 0xFF);
+    GST_LOG_OBJECT (demux,
+        "video tag with extended header, fourcc: %" GST_FOURCC_FORMAT,
+        GST_FOURCC_ARGS (fourcc));
     codec_data = 5;
   }
 
