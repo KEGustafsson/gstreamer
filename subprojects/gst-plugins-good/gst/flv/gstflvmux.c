@@ -95,7 +95,7 @@ static GstStaticPadTemplate videosink_templ = GST_STATIC_PAD_TEMPLATE ("video",
         "video/x-flash-screen; "
         "video/x-vp6-flash; " "video/x-vp6-alpha; "
         "video/x-h264, stream-format=avc; "
-        "video/x-av1, stream-format=obu-stream; ")
+        "video/x-av1, stream-format=obu-stream, alignment=tu; ")
     );
 
 static GstStaticPadTemplate audiosink_templ = GST_STATIC_PAD_TEMPLATE ("audio",
