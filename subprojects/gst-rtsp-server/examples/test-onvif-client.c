@@ -22,6 +22,9 @@
 #include <gst/gst.h>
 #include <gst/rtsp/rtsp.h>
 
+/* Uncomment to enable audio output */
+// #define OUTPUT_AUDIO
+
 typedef struct
 {
   gchar *range;
@@ -34,6 +37,8 @@ typedef struct
 typedef struct
 {
   GstElement *src;
+  GstElement *vconv;            /* decodebin -> vconv */
+
   GstElement *sink;
   GstElement *pipe;
   SeekParameters *seek_params;
@@ -103,28 +108,137 @@ G_STMT_START { \
 #define DEFAULT_REVERSE FALSE
 
 static void
-pad_added_cb (GstElement * src, GstPad * srcpad, GstElement * peer)
+decode_pad_added_cb (GstElement *src, GstPad *srcpad, Context *ctx)
 {
-  GstPad *sinkpad = gst_element_get_static_pad (peer, "sink");
+  /* Try to link to video output */
+  GstCaps *caps = gst_pad_get_current_caps (srcpad);
+  if (caps == NULL)
+    goto no_caps;
 
-  gst_pad_link (srcpad, sinkpad);
+  const GstStructure *s = gst_caps_get_structure (caps, 0);
+  if (s == NULL) {
+    goto no_caps;
+  }
 
+  GstElement *peer = NULL;
+  if (gst_structure_has_name (s, "video/x-raw")) {
+    GST_INFO ("Have decoded video stream");
+    peer = ctx->vconv;
+  }
+#if defined(OUTPUT_AUDIO)
+  else if (gst_structure_has_name (s, "audio/x-raw")) {
+    GstElement *aconv, *asink;
+
+    GST_INFO ("Have decoded audio stream");
+    MAKE_AND_ADD (aconv, ctx->pipe, "audioconvert", fail, NULL);
+    MAKE_AND_ADD (asink, ctx->pipe, "autoaudiosink", fail, NULL);
+
+    gst_element_set_state (aconv, GST_STATE_PLAYING);
+    gst_element_set_state (asink, GST_STATE_PLAYING);
+
+    if (!gst_element_link (aconv, asink)) {
+      goto fail;
+    }
+    peer = aconv;
+  }
+#endif
+
+  gst_caps_replace (&caps, NULL);
+
+  if (peer != NULL) {
+    GstPad *sinkpad = gst_element_get_static_pad (peer, "sink");
+    if (gst_pad_link (srcpad, sinkpad) != GST_PAD_LINK_OK) {
+      goto not_negotiated;
+    }
+    gst_object_unref (sinkpad);
+  }
+
+  return;
+
+no_caps:
+  GST_ELEMENT_ERROR (ctx->pipe, CORE, NEGOTIATION, (NULL),
+      ("decoded pad %" GST_PTR_FORMAT " did not have caps", srcpad));
+  gst_caps_replace (&caps, NULL);
+  return;
+not_negotiated:
+  GST_ELEMENT_ERROR (ctx->pipe, CORE, NEGOTIATION, (NULL),
+      ("Failed to link decoded pad %" GST_PTR_FORMAT " to output", srcpad));
+  return;
+#if defined(OUTPUT_AUDIO)
+fail:
+  GST_ELEMENT_ERROR (ctx->pipe, CORE, NEGOTIATION, (NULL),
+      ("Failed to connect %" GST_PTR_FORMAT " to output", srcpad));
+  return;
+#endif
+}
+
+static void
+pad_added_cb (GstElement *src, GstPad *srcpad, Context *ctx)
+{
+  GstCaps *caps = gst_pad_get_current_caps (srcpad);
+  if (caps == NULL)
+    goto no_caps;
+
+  const GstStructure *s = gst_caps_get_structure (caps, 0);
+  if (s == NULL) {
+    goto no_caps;
+  }
+
+  /* If the media is not audio or video, ignore it. (Could put ONVIF metadata to an appsink here though */
+  const gchar *media = gst_structure_get_string (s, "media");
+  if (media == NULL || (!g_str_equal (media, "video") &&
+          !g_str_equal (media, "audio"))) {
+    GST_INFO ("Ignoring rtsp pad %" GST_PTR_FORMAT " with caps %"
+        GST_PTR_FORMAT, srcpad, caps);
+    return;
+  }
+
+  GstElement *queue, *onvifparse, *dec;
+
+  /* Create decode chain */
+  MAKE_AND_ADD (queue, ctx->pipe, "queue", fail, NULL);
+  MAKE_AND_ADD (onvifparse, ctx->pipe, "rtponvifparse", fail, NULL);
+  MAKE_AND_ADD (dec, ctx->pipe, "decodebin", fail, NULL);
+
+  gst_element_set_state (queue, GST_STATE_PLAYING);
+  gst_element_set_state (onvifparse, GST_STATE_PLAYING);
+  gst_element_set_state (dec, GST_STATE_PLAYING);
+
+  g_signal_connect (dec, "pad-added", G_CALLBACK (decode_pad_added_cb), ctx);
+
+  if (!gst_element_link_many (queue, onvifparse, dec, NULL)) {
+    goto fail;
+  }
+
+  /* Connect srcpad to decode chain */
+  GstPad *sinkpad = gst_element_get_static_pad (queue, "sink");
+  if (gst_pad_link (srcpad, sinkpad) != GST_PAD_LINK_OK) {
+    goto fail;
+  }
   gst_object_unref (sinkpad);
+
+  return;
+
+no_caps:
+  GST_ELEMENT_ERROR (ctx->pipe, CORE, NEGOTIATION, (NULL),
+      ("decoded pad %" GST_PTR_FORMAT " did not have caps", srcpad));
+  return;
+fail:
+  GST_ELEMENT_ERROR (ctx->pipe, CORE, NEGOTIATION, (NULL),
+      ("Could not link input stream to decoders handling pad %" GST_PTR_FORMAT,
+          srcpad));
+  return;
 }
 
 static gboolean
-setup (Context * ctx)
+setup (Context *ctx)
 {
-  GstElement *onvifparse, *queue, *vdepay, *vdec, *vconv, *toverlay, *tee,
-      *vqueue;
+  GstElement *toverlay, *tee, *vqueue;
   gboolean ret = FALSE;
 
   MAKE_AND_ADD (ctx->src, ctx->pipe, "rtspsrc", done, NULL);
-  MAKE_AND_ADD (queue, ctx->pipe, "queue", done, NULL);
-  MAKE_AND_ADD (onvifparse, ctx->pipe, "rtponvifparse", done, NULL);
-  MAKE_AND_ADD (vdepay, ctx->pipe, "rtph264depay", done, NULL);
-  MAKE_AND_ADD (vdec, ctx->pipe, "avdec_h264", done, NULL);
-  MAKE_AND_ADD (vconv, ctx->pipe, "videoconvert", done, NULL);
+
+  MAKE_AND_ADD (ctx->vconv, ctx->pipe, "videoconvert", done, NULL);
   MAKE_AND_ADD (toverlay, ctx->pipe, "timeoverlay", done, NULL);
   MAKE_AND_ADD (tee, ctx->pipe, "tee", done, NULL);
   MAKE_AND_ADD (vqueue, ctx->pipe, "queue", done, NULL);
@@ -137,10 +251,10 @@ setup (Context * ctx)
 
   g_object_set (toverlay, "datetime-format", "%a %d, %b %Y - %T", NULL);
 
-  g_signal_connect (ctx->src, "pad-added", G_CALLBACK (pad_added_cb), queue);
+  g_signal_connect (ctx->src, "pad-added", G_CALLBACK (pad_added_cb), ctx);
 
-  if (!gst_element_link_many (queue, onvifparse, vdepay, vdec, vconv, toverlay,
-          tee, vqueue, ctx->sink, NULL)) {
+  if (!gst_element_link_many (ctx->vconv, toverlay, tee, vqueue, ctx->sink,
+          NULL)) {
     goto done;
   }
 
@@ -156,14 +270,43 @@ done:
   return ret;
 }
 
-static GstClockTime
-get_current_position (Context * ctx, gboolean reverse)
+/* Retrieve the actual sink from inside an auto*sink */
+static GstElement *
+get_actual_sink (GstElement *autosink)
 {
-  GstSample *sample;
+  GstPad *sinkpad = gst_element_get_static_pad (autosink, "sink");
+  GstPad *actual_sinkpad = gst_ghost_pad_get_target (GST_GHOST_PAD (sinkpad));
+  gst_object_unref (GST_OBJECT (sinkpad));
+
+  if (actual_sinkpad == NULL) {
+    return NULL;
+  }
+
+  GstElement *actual_sink =
+      (GstElement *) gst_object_get_parent (GST_OBJECT (actual_sinkpad));
+  gst_object_unref (GST_OBJECT (actual_sinkpad));
+
+  return actual_sink;
+}
+
+static GstClockTime
+get_current_position (Context *ctx, gboolean reverse)
+{
+  GstSample *sample = NULL;
   GstBuffer *buffer;
   GstClockTime ret;
 
-  g_object_get (ctx->sink, "last-sample", &sample, NULL);
+  GstElement *sink = get_actual_sink (ctx->sink);
+  if (sink == NULL) {
+    return 0;
+  }
+
+  g_object_get (sink, "last-sample", &sample, NULL);
+  gst_object_unref (sink);
+
+  if (sample == NULL) {
+    return 0;
+  }
 
   buffer = gst_sample_get_buffer (sample);
 
@@ -178,7 +321,7 @@ get_current_position (Context * ctx, gboolean reverse)
 }
 
 static GstEvent *
-translate_seek_parameters (Context * ctx, SeekParameters * seek_params)
+translate_seek_parameters (Context *ctx, SeekParameters *seek_params)
 {
   GstEvent *ret = NULL;
   gchar *range_str = NULL;
@@ -276,7 +419,7 @@ static void prompt_on (Context * ctx);
 static void prompt_off (Context * ctx);
 
 static gboolean
-cmd_help (Context * ctx, gchar * arg, gboolean * async)
+cmd_help (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
   guint i;
@@ -291,7 +434,7 @@ cmd_help (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_pause (Context * ctx, gchar * arg, gboolean * async)
+cmd_pause (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret;
   GstStateChangeReturn state_ret;
@@ -307,7 +450,7 @@ cmd_pause (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_play (Context * ctx, gchar * arg, gboolean * async)
+cmd_play (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret;
   GstStateChangeReturn state_ret;
@@ -323,7 +466,7 @@ cmd_play (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-do_seek (Context * ctx)
+do_seek (Context *ctx)
 {
   gboolean ret = FALSE;
   GstEvent *event;
@@ -354,7 +497,7 @@ done:
 }
 
 static gboolean
-cmd_reverse (Context * ctx, gchar * arg, gboolean * async)
+cmd_reverse (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
 
@@ -370,7 +513,7 @@ cmd_reverse (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_range (Context * ctx, gchar * arg, gboolean * async)
+cmd_range (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
 
@@ -388,7 +531,7 @@ cmd_range (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_speed (Context * ctx, gchar * arg, gboolean * async)
+cmd_speed (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = FALSE;
   gchar *endptr = NULL;
@@ -412,7 +555,7 @@ done:
 }
 
 static gboolean
-cmd_frames (Context * ctx, gchar * arg, gboolean * async)
+cmd_frames (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = TRUE;
 
@@ -427,7 +570,7 @@ cmd_frames (Context * ctx, gchar * arg, gboolean * async)
 }
 
 static gboolean
-cmd_rate_control (Context * ctx, gchar * arg, gboolean * async)
+cmd_rate_control (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = FALSE;
 
@@ -454,7 +597,7 @@ done:
 }
 
 static gboolean
-cmd_step_forward (Context * ctx, gchar * arg, gboolean * async)
+cmd_step_forward (Context *ctx, gchar *arg, gboolean *async)
 {
   gboolean ret = FALSE;
   GstEvent *event;
@@ -476,7 +619,7 @@ done:
 }
 
 static void
-handle_command (Context * ctx, gchar * cmd)
+handle_command (Context *ctx, gchar *cmd)
 {
   gchar **split;
   guint i;
@@ -523,7 +666,7 @@ done:
 }
 
 static gboolean
-io_callback (GIOChannel * io, GIOCondition condition, Context * ctx)
+io_callback (GIOChannel *io, GIOCondition condition, Context *ctx)
 {
   gboolean ret = TRUE;
   gchar *str;
@@ -572,7 +715,7 @@ io_callback (GIOChannel * io, GIOCondition condition, Context * ctx)
 #endif /* STDIN_FILENO */
 
 static void
-prompt_on (Context * ctx)
+prompt_on (Context *ctx)
 {
   g_assert (!ctx->io);
   ctx->io = g_io_channel_unix_new (STDIN_FILENO);
@@ -582,7 +725,7 @@ prompt_on (Context * ctx)
 }
 
 static void
-prompt_off (Context * ctx)
+prompt_off (Context *ctx)
 {
   g_assert (ctx->io);
   g_source_remove (ctx->io_watch_id);
@@ -591,7 +734,7 @@ prompt_off (Context * ctx)
 }
 
 static gboolean
-bus_message_cb (GstBus * bus, GstMessage * message, Context * ctx)
+bus_message_cb (GstBus *bus, GstMessage *message, Context *ctx)
 {
   switch (GST_MESSAGE_TYPE (message)) {
     case GST_MESSAGE_STATE_CHANGED:{
