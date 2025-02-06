@@ -82,8 +82,9 @@ script; set the following attributes to describe your application:
 |                   | to the `configure`    |          |                      |
 |                   | script                |          |                      |
 |                   |                       |          |                      |
-| use_system_libs   | Whether to use system | No       | use_system_libs =    |
-|                   | provided libs         |          | True                 |
+| use_system_libs   | List of system libs   | No       | use_system_libs =    |
+|                   | avaliable to the      |          | ['openssl', 'libssl',|
+|                   | recipe                |          |  'libcrypto']        |
 |                   |                       |          |                      |
 | btype             | The build type        | No       | btype =              |
 |                   |                       |          | BuildType.CUSTOM     |
@@ -165,7 +166,7 @@ class Recipe(recipe.Recipe):
     files_typelibs = [
         'Pitivi-1.0',
     ]
-    use_system_libs = True
+    use_system_libs = ['openssl', 'libssl', 'libcrypto']
     files_bins = ['pitivi']
     files_lang = ['pitivi']
     files_pitivi = ['lib/pitivi/python/pitivi',
