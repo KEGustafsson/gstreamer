@@ -89,6 +89,12 @@ struct _GstYoloTensorDecoder
 
   /* BufferPool for mask */
   GstBufferPool *mask_pool;
+
+  /* Labels file */
+  gchar *label_file;
+
+  /* Labels */
+  GArray *labels;
 };
 
 struct _GstYoloTensorDecoderClass
