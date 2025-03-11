@@ -24,18 +24,49 @@
  */
 
 
-#ifndef __GST_YOLO_TENSOR_DECODER_H__
-#define __GST_YOLO_TENSOR_DECODER_H__
+#ifndef __GST_YOLO_OD_TENSOR_DECODER_H__
+#define __GST_YOLO_OD_TENSOR_DECODER_H__
 
 #include <gst/gst.h>
 #include <gst/video/video.h>
 #include <gst/base/base.h>
+#include <gst/analytics/analytics.h>
 
 G_BEGIN_DECLS
 
-#define GST_TYPE_YOLO_TENSOR_DECODER (gst_yolo_tensor_decoder_get_type ())
-G_DECLARE_FINAL_TYPE (GstYoloTensorDecoder, gst_yolo_tensor_decoder,
-    GST, YOLO_TENSOR_DECODER, GstBaseTransform)
+/* GstTensorDecoder interface */
+
+#define GST_TYPE_TENSOR_DECODER (gst_tensor_decoder_get_type ())
+G_DECLARE_INTERFACE (GstTensorDecoder, gst_tensor_decoder, GST, TENSOR_DECODER, GObject)
+
+struct _GstTensorDecoderInterface
+{
+  GTypeInterface iface;
+
+  /* Get the tensor from the buffer and store it in the decoder */
+  gboolean (*get_tensor) (GstTensorDecoder * self, GstBuffer * buf);
+  /* Decode the tensor and add the meta to the buffer */
+  void (*decode_add_meta) (GstTensorDecoder * self, GstAnalyticsRelationMeta * rmeta);
+};
+
+/* GstYoloOdTensorDecoder */
+
+GType gst_yolo_od_tensor_decoder_get_type (void);
+
+#define GST_TYPE_YOLO_OD_TENSOR_DECODER (gst_yolo_od_tensor_decoder_get_type ())
+#define GST_YOLO_OD_TENSOR_DECODER(obj) \
+  (G_TYPE_CHECK_INSTANCE_CAST ((obj), GST_TYPE_YOLO_OD_TENSOR_DECODER, GstYoloOdTensorDecoder))
+#define GST_YOLO_OD_TENSOR_DECODER_CLASS(klass) \
+  (G_TYPE_CHECK_CLASS_CAST ((klass), GST_TYPE_YOLO_OD_TENSOR_DECODER, GstYoloOdTensorDecoderClass))
+#define GST_IS_YOLO_OD_TENSOR_DECODER(obj) \
+    (G_TYPE_CHECK_INSTANCE_TYPE ((obj), GST_TYPE_YOLO_OD_TENSOR_DECODER))
+#define GST_IS_YOLO_OD_TENSOR_DECODER_CLASS(klass) \
+  (G_TYPE_CHECK_CLASS_TYPE ((klass), GST_TYPE_YOLO_OD_TENSOR_DECODER))
+#define GST_YOLO_OD_TENSOR_DECODER_GET_CLASS(obj) \
+  (G_TYPE_INSTANCE_GET_CLASS ((obj), GST_TYPE_YOLO_OD_TENSOR_DECODER, GstYoloOdTensorDecoderClass))
+
+typedef struct _GstYoloOdTensorDecoder GstYoloOdTensorDecoder;
+typedef struct _GstYoloOdTensorDecoderClass GstYoloOdTensorDecoderClass;
 
 typedef struct _BBox
 {
@@ -45,7 +76,7 @@ typedef struct _BBox
   guint h;
 } BBox;
 
-struct _GstYoloTensorDecoder
+struct _GstYoloOdTensorDecoder
 {
   GstBaseTransform basetransform;
   /* Box confidence threshold */
@@ -56,53 +87,40 @@ struct _GstYoloTensorDecoder
   gfloat iou_thresh;
   /* Maximum detection/mask */
   gsize max_detection;
-  /* Video Info */
-  GstVideoInfo video_info;
-
   /* Candidates with a class confidence level above threshold. */
   GPtrArray *sel_candidates;
-
   /* Final candidates selected that respect class confidence level,
    * NMS and maximum detection. */
   GPtrArray *selected;
-
   /* Tensor-id identifying mask tensors out of yolo inference process. */
   GQuark mask_tensor_id;
-
-  /* Tensor-id identifying logits tensors out of yolo inference process. */
-  GQuark logits_tensor_id;
-
-  /* Region of the mask that contain valid segmentation information */
-  BBox mask_roi;
-
-  /* Scaling factor to convert bounding-box coordinates to mask coordinates */
-  gfloat bb2mask_gain;
-
-  /* Mask width */
-  guint mask_w;
-
-  /* Mask height */
-  guint mask_h;
-
-  /* Mask length */
-  gsize mask_length;
-
-  /* BufferPool for mask */
-  GstBufferPool *mask_pool;
-
+  /* Stores the masks tensor as read from tensor meta */
+  GstTensor *masks_tensor;
+  /* Video Info */
+  GstVideoInfo video_info;
   /* Labels file */
   gchar *label_file;
-
   /* Labels */
   GArray *labels;
+  /* GstAnalyticsODMtd data */
+  GArray *od_mtds;
+  /* Hash table to store the offset in the mask tensor buffer where
+   * OdMtd data are stored. key is OdMtd.id */
+  GHashTable *candidate_offsets;
 };
 
-struct _GstYoloTensorDecoderClass
+struct _GstYoloOdTensorDecoderClass
 {
   GstBaseTransformClass parent_class;
+
+  /* Padding for adding new  vfunc */
+  gpointer _gst_reserved[GST_PADDING];
+
 };
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC (GstYoloOdTensorDecoder, g_object_unref)
 
 GST_ELEMENT_REGISTER_DECLARE (yolo_tensor_decoder)
 
 G_END_DECLS
-#endif /* __GST_YOLO_TENSOR_DECODER_H__ */
+#endif /* __GST_YOLO_OD_TENSOR_DECODER_H__ */
