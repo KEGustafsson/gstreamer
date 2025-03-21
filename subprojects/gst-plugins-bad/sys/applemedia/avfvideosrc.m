@@ -165,6 +165,7 @@ gst_avf_video_source_device_type_get_type (void)
 
   gint deviceIndex;
   const gchar *deviceName;
+  gchar *deviceUid;
   GstAVFVideoSourcePosition position;
   GstAVFVideoSourceOrientation orientation;
   GstAVFVideoSourceDeviceType deviceType;
@@ -215,6 +216,7 @@ gst_avf_video_source_device_type_get_type (void)
 
 @property int deviceIndex;
 @property const gchar *deviceName;
+@property gchar *deviceUid;
 @property GstAVFVideoSourcePosition position;
 @property GstAVFVideoSourceOrientation orientation;
 @property GstAVFVideoSourceDeviceType deviceType;
@@ -303,7 +305,7 @@ static AVCaptureVideoOrientation GstAVFVideoSourceOrientation2AVCaptureVideoOrie
 
 @implementation GstAVFVideoSrcImpl
 
-@synthesize deviceIndex, deviceName, position, orientation, deviceType, doStats,
+@synthesize deviceIndex, deviceName, deviceUid, position, orientation, deviceType, doStats,
     fps, captureScreen, captureScreenCursor, captureScreenMouseClicks, cropX, cropY, cropWidth, cropHeight;
 
 - (id)init
@@ -320,6 +322,7 @@ static AVCaptureVideoOrientation GstAVFVideoSourceOrientation2AVCaptureVideoOrie
 
     deviceIndex = DEFAULT_DEVICE_INDEX;
     deviceName = NULL;
+    deviceUid = NULL;
     position = DEFAULT_POSITION;
     orientation = DEFAULT_ORIENTATION;
     deviceType = DEFAULT_DEVICE_TYPE;
@@ -349,6 +352,8 @@ static AVCaptureVideoOrientation GstAVFVideoSourceOrientation2AVCaptureVideoOrie
   workerQueue = NULL;
 
   permissionCond = nil;
+
+  g_free (deviceUid);
 }
 
 - (BOOL)openDeviceInput
@@ -402,7 +407,14 @@ static AVCaptureVideoOrientation GstAVFVideoSourceOrientation2AVCaptureVideoOrie
     }
   }
 
-  if (deviceIndex == DEFAULT_DEVICE_INDEX) {
+  if (deviceUid != NULL) {
+    device = [AVCaptureDevice deviceWithUniqueID:[NSString stringWithUTF8String:deviceUid]];
+    if (device == nil) {
+      GST_ELEMENT_ERROR (element, RESOURCE, NOT_FOUND,
+                          ("Invalid video capture device unique identifier"), (NULL));
+      return NO;
+    }
+  } else if (deviceIndex == DEFAULT_DEVICE_INDEX) {
 #ifdef HAVE_IOS
     if (deviceType != DEFAULT_DEVICE_TYPE && position != DEFAULT_POSITION) {
       device = [AVCaptureDevice
@@ -435,6 +447,11 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
   deviceName = [[device localizedName] UTF8String];
   GST_INFO ("Opening '%s'", deviceName);
+
+  if (deviceUid == NULL) {
+    deviceUid = g_strdup ([[device uniqueID] UTF8String]);
+  }
+  GST_INFO ("Device unique identifier is '%s'", deviceUid);
 
   input = [AVCaptureDeviceInput deviceInputWithDevice:device
                                                 error:&err];
@@ -1140,6 +1157,7 @@ enum
   PROP_0,
   PROP_DEVICE_INDEX,
   PROP_DEVICE_NAME,
+  PROP_DEVICE_UNIQUE_ID,
   PROP_POSITION,
   PROP_ORIENTATION,
   PROP_DEVICE_TYPE,
@@ -1235,6 +1253,10 @@ gst_avf_video_src_class_init (GstAVFVideoSrcClass * klass)
       g_param_spec_string ("device-name", "Device Name",
           "The name of the currently opened capture device",
           NULL, G_PARAM_READABLE | G_PARAM_STATIC_STRINGS));
+  g_object_class_install_property (gobject_class, PROP_DEVICE_UNIQUE_ID,
+      g_param_spec_string ("device-unique-id", "Device UID",
+          "An identifier that uniquely identifies the device",
+          NULL, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
   g_object_class_install_property (gobject_class, PROP_POSITION,
                                    g_param_spec_enum ("position", "Position",
                                                       "The position of the capture device (front or back-facing)",
@@ -1378,6 +1400,9 @@ gst_avf_video_src_get_property (GObject * object, guint prop_id, GValue * value,
     case PROP_DEVICE_NAME:
       g_value_set_string (value, impl.deviceName);
       break;
+    case PROP_DEVICE_UNIQUE_ID:
+      g_value_set_string (value, impl.deviceUid);
+      break;
     case PROP_POSITION:
       g_value_set_enum (value, impl.position);
       break;
@@ -1433,6 +1458,10 @@ gst_avf_video_src_set_property (GObject * object, guint prop_id,
 #endif
     case PROP_DEVICE_INDEX:
       impl.deviceIndex = g_value_get_int (value);
+      break;
+    case PROP_DEVICE_UNIQUE_ID:
+      g_free (impl.deviceUid);
+      impl.deviceUid = g_value_dup_string (value);
       break;
     case PROP_POSITION:
       impl.position = g_value_get_enum(value);
