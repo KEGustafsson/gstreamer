@@ -836,10 +836,29 @@ gst_dash_sink_generate_mpd_content (GstDashSink * sink,
       gst_mpd_client_set_adaptation_set_node (sink->mpd_client,
           sink->current_period_id, stream->adaptation_set_id, NULL);
       /* Add or set representation node with stream ids */
+      // Calculate the bitrate for stream in kilobits per second
+      const gdouble diff_seconds =
+          ((gdouble) (sink->running_time -
+              stream->current_running_time_start)) / GST_SECOND;
+      // stream->bitrate is in bytes so get bits by multiplying by 8
+      // and then additionally divide by 1000 to get kbps
+      const guint bitrate =
+          ((gdouble) stream->bitrate * 8) / (diff_seconds * 1000);
+      GST_DEBUG_OBJECT (sink,
+          "Stream(%p) bitrate calculation: segment duration=%.3fs stream bytes received=%u resulting bitrate in kbps=%u",
+          (void *) stream, diff_seconds, stream->bitrate, bitrate);
       gst_mpd_client_set_representation_node (sink->mpd_client,
           sink->current_period_id, stream->adaptation_set_id,
-          stream->representation_id, "bandwidth", stream->bitrate, "mime-type",
+          stream->representation_id, "bandwidth", bitrate, "mime-type",
           stream->mimetype, "codecs", stream->codec, NULL);
+
+      if (G_LIKELY (stream->buffer_probe > 0)) {
+        // stream->bitrate is not written nor used anywhere after this
+        // so remove the redundant buffer probe
+        gst_pad_remove_probe (stream->pad, stream->buffer_probe);
+        stream->buffer_probe = 0;
+      }
+
       /* Set specific to stream type */
       if (stream->type == DASH_SINK_STREAM_TYPE_VIDEO) {
         gst_mpd_client_set_adaptation_set_node (sink->mpd_client,
@@ -1033,10 +1052,7 @@ _dash_sink_buffers_probe (GstPad * pad, GstPadProbeInfo * probe_info,
   GstBuffer *buffer = GST_PAD_PROBE_INFO_BUFFER (probe_info);
   GstDashSinkStream *stream = (GstDashSinkStream *) user_data;
 
-  if (GST_BUFFER_DURATION (buffer))
-    stream->bitrate =
-        gst_buffer_get_size (buffer) * GST_SECOND /
-        GST_BUFFER_DURATION (buffer);
+  stream->bitrate += gst_buffer_get_size (buffer);
 
   return GST_PAD_PROBE_OK;
 }
