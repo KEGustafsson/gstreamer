@@ -764,7 +764,7 @@ sp_client_recv_finish (ShmPipe * self, char *buf)
 
   cb.payload.ack_buffer.offset = offset;
   return send_command (self->main_socket, &cb, COMMAND_ACK_BUFFER,
-      self->shm_area->id);
+      shm_area->id);
 }
 
 ShmPipe *
