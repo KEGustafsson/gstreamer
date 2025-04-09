@@ -233,6 +233,7 @@ gst_vtdec_start (GstVideoDecoder * decoder)
   vtdec->is_draining = FALSE;
   vtdec->downstream_ret = GST_FLOW_OK;
   vtdec->reorder_queue = gst_vec_deque_new (0);
+  vtdec->decoding_errors = 0;
 
   /* Create the output task, but pause it immediately */
   vtdec->pause_task = TRUE;
@@ -849,6 +850,10 @@ gst_vtdec_handle_frame (GstVideoDecoder * decoder, GstVideoCodecFrame * frame)
   int decode_frame_number = frame->decode_frame_number;
   GstTaskState task_state;
   gboolean is_flushing;
+  gint max_errors = gst_video_decoder_get_max_errors (decoder);
+  if (max_errors !=  GST_VIDEO_DECODER_MAX_ERRORS && vtdec->decoding_errors > max_errors) {
+    gst_vtdec_reset (vtdec);
+  }
 
   if (vtdec->decoding_errors > 10) {
     gst_vtdec_reset (vtdec);
