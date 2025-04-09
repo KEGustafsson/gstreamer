@@ -50,6 +50,7 @@ variables:
     -Dgst-plugins-base:opus=enabled
     -Dgst-plugins-good:soup-lookup-dep=true
     -Dgst-plugins-good:vpx=enabled
+    -Dgst-devtools:dots_viewer=disabled
     -Dpygobject:tests=false
     -Dpython=enabled
     -Dlibav=enabled
@@ -72,6 +73,9 @@ variables:
     -Ddoc=disabled
 
   FF_TIMESTAMPS: true
+
+  # Can set this as part of a schedule pipeline to test the gtk4 build if desired
+  # GTK_ARGS: "-Dgtk=enabled"
 
 workflow:
   # https://docs.gitlab.com/ee/ci/yaml/index.html#switch-between-branch-pipelines-and-merge-request-pipelines
@@ -154,7 +158,7 @@ fedora amd64 docker:
   needs: []
   # Note: assumption is that placeholder jobs run on a packet runner
   # (which has faster network connectivity to the registry).
-  tags: [ 'placeholder-job' ]
+  tags: [ 'kvm' ]
 
 fedora amd64 docker fluster:
   extends:
@@ -164,7 +168,7 @@ fedora amd64 docker fluster:
   needs: ["fedora amd64 docker"]
   # Note: assumption is that placeholder jobs run on a packet runner
   # (which has faster network connectivity to the registry).
-  tags: [ 'placeholder-job' ]
+  tags: [ 'kvm' ]
 
 # Build a toolbox specific image to workaround ci-templates
 fedora amd64 toolbox:
@@ -173,7 +177,7 @@ fedora amd64 toolbox:
   needs: ["fedora amd64 docker"]
   # Note: assumption is that placeholder jobs run on a packet runner
   # (which has faster network connectivity to the registry).
-  tags: [ 'placeholder-job' ]
+  tags: [ 'kvm' ]
   variables:
     GST_CI_IMAGE: !reference [".build fedora x86_64", "variables", FDO_DISTRIBUTION_IMAGE]
     FDO_DISTRIBUTION_TAG: !reference [".fedora image", "variables", FDO_DISTRIBUTION_TAG]
@@ -198,10 +202,10 @@ debian amd64 docker:
   needs: []
   # Note: assumption is that placeholder jobs run on a packet runner
   # (which has faster network connectivity to the registry).
-  tags: [ 'placeholder-job' ]
+  tags: [ 'kvm' ]
 
 .checks image:
-  tags: [ 'placeholder-job' ]
+  tags: [ 'kvm' ]
   variables:
     FDO_DISTRIBUTION_VERSION: 'bookworm'
     FDO_REPO_SUFFIX: "$CHECKS_AMD64_SUFFIX"
@@ -258,9 +262,10 @@ windows amd64 docker:
     ABI_CHECK_CACHE: '/abi-check-cache'
 
 abi-check docker:
-  # placeholder-job has very minimal CPU available and may overrun the job
+  # kvm has very minimal CPU available and may overrun the job
   # timeout if an image rebuild (which builds GStreamer) needs to be performed.
-  #tags: [ 'placeholder-job' ]
+  # Re-enabled for now on new infra (tpm, 2024-03-25).
+  tags: [ 'kvm' ]
   stage: 'preparation'
   extends:
     - '.abi-check image'
@@ -277,6 +282,7 @@ pre-commit checks:
   needs:
     - job: 'checks amd64 docker'
       artifacts: false
+  tags: [ 'placeholder-job' ]
   variables:
     GIT_STRATEGY: fetch
     GIT_DEPTH: 100
@@ -330,18 +336,6 @@ pre-commit checks:
     - if: '$CI_PROJECT_NAMESPACE == "gstreamer" && $CI_COMMIT_BRANCH == $GST_UPSTREAM_BRANCH'
       when: manual
 
-# Check whether the gtk wrap had any changes, and if so, build it
-.gtk-build-rules:
-  rules:
-    - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
-        paths:
-          - ".gitlab-ci.yml"
-          - "meson.build"
-          - "subprojects/*.wrap"
-      variables:
-        GTK_ARGS: "-Dgtk=enabled"
-
 .build:
   stage: 'build'
   needs:
@@ -371,11 +365,9 @@ pre-commit checks:
   rules:
     - !reference [.upstream-branch-rules, rules]
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           *modules_changes
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "subprojects/gstreamer-vaapi/**/*"
 
@@ -441,6 +433,7 @@ build fedora gcc:
         # Disabling building both qt5 and qt6 when doing static builds since we can only link against one
         MESON_ARGS: >-
           ${DEFAULT_MESON_ARGS}
+          -Dgst-devtools:dots_viewer=enabled
           -Dvaapi=disabled
           -Dpython=auto
           -Dgst-editing-services:python=disabled
@@ -512,14 +505,11 @@ build debian x86_64:
       -Dgst-plugins-good:soup=enabled
       -Dgst-plugins-bad:d3d11-wgc=enabled
   rules:
-    - !reference [.gtk-build-rules, rules]
     - !reference [.upstream-branch-rules, rules]
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           *modules_changes
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "subprojects/win-*/*"
   script:
@@ -640,14 +630,11 @@ build macos:
     MESON_ARGS: "${DEFAULT_MESON_ARGS}"
     SUBPROJECTS_CACHE_DIR: "/Users/gst-ci/subprojects"
   rules:
-    - !reference [.gtk-build-rules, rules]
     - !reference [.upstream-branch-rules, rules]
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           *modules_changes
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "subprojects/macos-*/*"
   parallel:
@@ -714,7 +701,6 @@ abi-check:
     PYTHONFAULTHANDLER: "enabled"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           *modules_changes
   script:
@@ -753,11 +739,9 @@ check fedora:
     TEST_SUITE: "check.gst*"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           *modules_changes
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "subprojects/gstreamer-vaapi/**/*"
 
@@ -807,7 +791,6 @@ check video formats:
     - $CI_PROJECT_DIR/ci/scripts/check-video-formats.sh
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "${VIDEO_HEADER}"
           - "${WL_HEADER}"
@@ -869,6 +852,7 @@ fluster v4l2-stateless on visl:
   extends:
     - '.build fedora fluster x86_64'
   stage: 'test'
+  tags: [ 'kvm' ]
   variables:
     BUILD_GST_DEBUG: '-Dgstreamer:gst_debug=false'
     GST_WERROR: "true"
@@ -905,7 +889,6 @@ fluster v4l2-stateless on visl:
       junit: build/fluster-results-*.xml
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - ".gitlab-ci.yml"
           - ".gitlab-image-tags.yml"
@@ -926,11 +909,9 @@ fluster v4l2-stateless on visl:
   timeout: "1h30m"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           *modules_changes
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "subprojects/gstreamer-vaapi/**/*"
 
@@ -940,7 +921,6 @@ valgrind core:
     TEST_SUITE: "check.gstreamer\\..*"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "*"
           - "scripts/*"
@@ -954,7 +934,6 @@ valgrind base:
     TEST_SUITE: "check.gst-plugins-base\\..*"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "*"
           - "scripts/*"
@@ -971,7 +950,6 @@ valgrind good:
     TIMEOUT_FACTOR: "4"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "*"
           - "scripts/*"
@@ -987,7 +965,6 @@ valgrind ugly:
     TEST_SUITE: "check.gst-plugins-ugly\\..*"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "*"
           - "scripts/*"
@@ -1004,7 +981,6 @@ valgrind bad:
     TEST_SUITE: "check.gst-plugins-bad\\..*"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "*"
           - "scripts/*"
@@ -1021,7 +997,6 @@ valgrind ges:
     TEST_SUITE: "check.gst-editing-services\\..*"
   rules:
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - "*"
           - "scripts/*"
@@ -1093,7 +1068,6 @@ build documentation:
     - if: '$CI_PROJECT_NAMESPACE == "gstreamer" && $CI_COMMIT_BRANCH == $GST_UPSTREAM_BRANCH'
       when: never
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - ".gitlab-ci.yml"
           - ".gitlab-image-tags.yml"
@@ -1131,7 +1105,6 @@ cerbero trigger:
     - if: '$CI_PROJECT_NAMESPACE == "gstreamer" && $CI_COMMIT_BRANCH == $GST_UPSTREAM_BRANCH'
       when: never
     - changes:
-        compare_to: "$GST_UPSTREAM_BRANCH"
         paths:
           - ".gitlab-ci.yml"
           - "ci/gitlab/*.py"

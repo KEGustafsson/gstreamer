@@ -28,7 +28,6 @@
 #include <gst/va/vasurfaceimage.h>
 #include <va/va_drmcommon.h>
 
-#include "gstvadisplay_priv.h"
 #include "gstvaprofile.h"
 
 GST_DEBUG_CATEGORY_EXTERN (gstva_debug);
@@ -349,6 +348,10 @@ gst_va_create_raw_caps_from_config (GstVaDisplay * display, VAConfigID config)
   /* if driver doesn't report surface formats for current
    * chroma. Gallium AMD bug for 4:2:2 */
   if (formats->len == 0)
+    goto bail;
+
+  /* if driver reports maximum width or height lower than minimum then skip */
+  if (max_width < min_width || max_height < min_height)
     goto bail;
 
   if (!fix_raw_formats (display, profile, entrypoint, formats))

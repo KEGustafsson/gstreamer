@@ -39,6 +39,25 @@
  *
  */
 
+/**
+ * SECTION:element-vah264lpenc
+ * @title: vah264lpenc
+ * @short_description: A VA-API based H264 low power video encoder
+ *
+ * vah264lpenc encodes raw video VA surfaces into H.264 bitstreams using
+ * the installed and chosen [VA-API](https://01.org/linuxmedia/vaapi)
+ * driver.
+ *
+ * The raw video frames in main memory can be imported into VA surfaces.
+ *
+ * ## Example launch line
+ * ```
+ * gst-launch-1.0 videotestsrc num-buffers=60 ! timeoverlay ! vah264lpenc ! h264parse ! mp4mux ! filesink location=test.mp4
+ * ```
+ *
+ * Since: 1.22
+ */
+
  /* @TODO:
   * 1. Look ahead, which can optimize the slice type and QP.
   * 2. Field encoding.
@@ -60,12 +79,10 @@
 #include <gst/video/video.h>
 #include <va/va_drmcommon.h>
 
+#include "vacompat.h"
 #include "gstvabaseenc.h"
-#include "gstvacaps.h"
-#include "gstvadisplay_priv.h"
 #include "gstvaencoder.h"
 #include "gstvaprofile.h"
-#include "vacompat.h"
 #include "gstvapluginutils.h"
 
 #include "gst/glib-compat-private.h"

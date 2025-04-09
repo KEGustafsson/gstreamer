@@ -23,6 +23,7 @@
 
 #include "nice.h"
 #include "nicestream.h"
+#include "niceutils.h"
 /* libnice */
 #include <agent.h>
 
@@ -605,79 +606,6 @@ gst_webrtc_nice_find_transport (GstWebRTCICE * ice, GstWebRTCICEStream * stream,
   return gst_webrtc_ice_stream_find_transport (item->stream, component);
 }
 
-#if 0
-/* TODO don't rely on libnice to (de)serialize candidates */
-static NiceCandidateType
-_candidate_type_from_string (const gchar * s)
-{
-  if (g_strcmp0 (s, "host") == 0) {
-    return NICE_CANDIDATE_TYPE_HOST;
-  } else if (g_strcmp0 (s, "srflx") == 0) {
-    return NICE_CANDIDATE_TYPE_SERVER_REFLEXIVE;
-  } else if (g_strcmp0 (s, "prflx") == 0) {     /* FIXME: is the right string? */
-    return NICE_CANDIDATE_TYPE_PEER_REFLEXIVE;
-  } else if (g_strcmp0 (s, "relay") == 0) {
-    return NICE_CANDIDATE_TYPE_RELAY;
-  } else {
-    g_assert_not_reached ();
-    return 0;
-  }
-}
-
-static const gchar *
-_candidate_type_to_string (NiceCandidateType type)
-{
-  switch (type) {
-    case NICE_CANDIDATE_TYPE_HOST:
-      return "host";
-    case NICE_CANDIDATE_TYPE_SERVER_REFLEXIVE:
-      return "srflx";
-    case NICE_CANDIDATE_TYPE_PEER_REFLEXIVE:
-      return "prflx";
-    case NICE_CANDIDATE_TYPE_RELAY:
-      return "relay";
-    default:
-      g_assert_not_reached ();
-      return NULL;
-  }
-}
-
-static NiceCandidateTransport
-_candidate_transport_from_string (const gchar * s)
-{
-  if (g_strcmp0 (s, "UDP") == 0) {
-    return NICE_CANDIDATE_TRANSPORT_UDP;
-  } else if (g_strcmp0 (s, "TCP tcptype") == 0) {
-    return NICE_CANDIDATE_TRANSPORT_TCP_ACTIVE;
-  } else if (g_strcmp0 (s, "tcp-passive") == 0) {       /* FIXME: is the right string? */
-    return NICE_CANDIDATE_TRANSPORT_TCP_PASSIVE;
-  } else if (g_strcmp0 (s, "tcp-so") == 0) {
-    return NICE_CANDIDATE_TRANSPORT_TCP_SO;
-  } else {
-    g_assert_not_reached ();
-    return 0;
-  }
-}
-
-static const gchar *
-_candidate_type_to_string (NiceCandidateType type)
-{
-  switch (type) {
-    case NICE_CANDIDATE_TYPE_HOST:
-      return "host";
-    case NICE_CANDIDATE_TYPE_SERVER_REFLEXIVE:
-      return "srflx";
-    case NICE_CANDIDATE_TYPE_PEER_REFLEXIVE:
-      return "prflx";
-    case NICE_CANDIDATE_TYPE_RELAY:
-      return "relay";
-    default:
-      g_assert_not_reached ();
-      return NULL;
-  }
-}
-#endif
-
 /* parse the address for possible resolution */
 static gboolean
 get_candidate_address (const gchar * candidate, gchar ** prefix,
@@ -1094,8 +1022,8 @@ gst_webrtc_nice_set_tos (GstWebRTCICE * ice, GstWebRTCICEStream * stream,
   nice_agent_set_stream_tos (nice->priv->nice_agent, item->nice_stream_id, tos);
 }
 
-static const gchar *
-_relay_type_to_string (GstUri * turn_server)
+const gchar *
+gst_webrtc_nice_get_candidate_relay_protocol (GstUri * turn_server)
 {
   const gchar *scheme;
   const gchar *transport;
@@ -1118,8 +1046,9 @@ _relay_type_to_string (GstUri * turn_server)
   return "none";
 }
 
-static gchar *
-_get_server_url (GstWebRTCNice * ice, NiceCandidate * cand)
+gchar *
+gst_webrtc_nice_get_candidate_server_url (GstWebRTCNice * ice,
+    NiceCandidate * cand)
 {
   switch (cand->type) {
     case NICE_CANDIDATE_TYPE_RELAYED:{
@@ -1145,28 +1074,6 @@ _get_server_url (GstWebRTCNice * ice, NiceCandidate * cand)
   }
 }
 
-/* TODO: replace it with nice_candidate_type_to_string()
- * when it's ready for use
- * https://libnice.freedesktop.org/libnice/NiceCandidate.html#nice-candidate-type-to-string
- */
-static const gchar *
-_candidate_type_to_string (NiceCandidateType type)
-{
-  switch (type) {
-    case NICE_CANDIDATE_TYPE_HOST:
-      return "host";
-    case NICE_CANDIDATE_TYPE_SERVER_REFLEXIVE:
-      return "srflx";
-    case NICE_CANDIDATE_TYPE_PEER_REFLEXIVE:
-      return "prflx";
-    case NICE_CANDIDATE_TYPE_RELAYED:
-      return "relay";
-    default:
-      g_assert_not_reached ();
-      return NULL;
-  }
-}
-
 static void
 _populate_candidate_stats (GstWebRTCNice * ice, NiceCandidate * cand,
     GstWebRTCICEStream * stream, GstWebRTCICECandidateStats * stats,
@@ -1180,14 +1087,15 @@ _populate_candidate_stats (GstWebRTCNice * ice, NiceCandidate * cand,
   stats->port = nice_address_get_port (&cand->addr);
   stats->ipaddr = g_strdup (ipaddr);
   stats->stream_id = stream->stream_id;
-  stats->type = _candidate_type_to_string (cand->type);
+  stats->type = nice_candidate_type_to_string (cand->type);
   stats->prio = cand->priority;
   stats->proto =
       cand->transport == NICE_CANDIDATE_TRANSPORT_UDP ? "udp" : "tcp";
   if (is_local) {
     if (cand->type == NICE_CANDIDATE_TYPE_RELAYED)
-      stats->relay_proto = _relay_type_to_string (ice->priv->turn_server);
-    stats->url = _get_server_url (ice, cand);
+      stats->relay_proto =
+          gst_webrtc_nice_get_candidate_relay_protocol (ice->priv->turn_server);
+    stats->url = gst_webrtc_nice_get_candidate_server_url (ice, cand);
   }
 }
 
