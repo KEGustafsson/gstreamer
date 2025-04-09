@@ -855,10 +855,6 @@ gst_vtdec_handle_frame (GstVideoDecoder * decoder, GstVideoCodecFrame * frame)
     gst_vtdec_reset (vtdec);
   }
 
-  if (vtdec->decoding_errors > 10) {
-    gst_vtdec_reset (vtdec);
-  }
-
   if (vtdec->format_description == NULL) {
     ret = GST_FLOW_NOT_NEGOTIATED;
     goto drop;
