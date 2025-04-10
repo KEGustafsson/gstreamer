@@ -1096,16 +1096,7 @@ gst_ffmpegviddec_get_buffer2 (AVCodecContext * context, AVFrame * picture,
     if (c < GST_VIDEO_INFO_N_PLANES (&ffmpegdec->pool_info)) {
       picture->data[c] = GST_VIDEO_FRAME_PLANE_DATA (&dframe->vframe, c);
       picture->linesize[c] = GST_VIDEO_FRAME_PLANE_STRIDE (&dframe->vframe, c);
-
-      if (ffmpegdec->stride[c] == -1)
-        ffmpegdec->stride[c] = picture->linesize[c];
-
-      /* libav does not allow stride changes, decide allocation should check
-       * before replacing the internal pool with a downstream pool.
-       * https://bugzilla.gnome.org/show_bug.cgi?id=704769
-       * https://bugzilla.libav.org/show_bug.cgi?id=556
-       */
-      g_assert (picture->linesize[c] == ffmpegdec->stride[c]);
+      ffmpegdec->stride[c] = picture->linesize[c];
     } else {
       picture->data[c] = NULL;
       picture->linesize[c] = 0;
@@ -2574,32 +2565,16 @@ gst_ffmpegviddec_decide_allocation (GstVideoDecoder * decoder, GstQuery * query)
 
       gst_buffer_pool_set_active (pool, TRUE);
       ret = gst_buffer_pool_acquire_buffer (pool, &tmp, NULL);
-      if (ret == GST_FLOW_OK) {
-        GstVideoMeta *vmeta = gst_buffer_get_video_meta (tmp);
-        gboolean same_stride = TRUE;
-        guint i;
-
-        for (i = 0; i < vmeta->n_planes; i++) {
-          if (vmeta->stride[i] != ffmpegdec->stride[i]) {
-            same_stride = FALSE;
-            break;
-          }
-        }
-
-        gst_buffer_unref (tmp);
-
-        if (same_stride) {
-          if (ffmpegdec->internal_pool)
-            gst_object_unref (ffmpegdec->internal_pool);
-          ffmpegdec->internal_pool = gst_object_ref (pool);
-          ffmpegdec->pool_width = GST_VIDEO_INFO_WIDTH (&state->info);
-          ffmpegdec->pool_height =
-              MAX (GST_VIDEO_INFO_HEIGHT (&state->info),
-              ffmpegdec->context->coded_height);
-          ffmpegdec->pool_info = state->info;
-          gst_structure_free (config);
-          goto done;
-        }
+      if (ret == GST_FLOW_OK && ffmpegdec->internal_pool) {
+        gst_object_unref (ffmpegdec->internal_pool);
+        ffmpegdec->internal_pool = gst_object_ref (pool);
+        ffmpegdec->pool_width = GST_VIDEO_INFO_WIDTH (&state->info);
+        ffmpegdec->pool_height =
+            MAX (GST_VIDEO_INFO_HEIGHT (&state->info),
+            ffmpegdec->context->coded_height);
+        ffmpegdec->pool_info = state->info;
+        gst_structure_free (config);
+        goto done;
       }
     }
   }
