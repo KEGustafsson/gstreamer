@@ -461,7 +461,7 @@ gst_adapter_try_to_merge_up (GstAdapter * adapter, gsize size)
 /**
  * gst_adapter_map:
  * @adapter: a #GstAdapter
- * @size: the number of bytes to map/peek
+ * @size: (in): the number of bytes to map/peek
  *
  * Gets the first @size bytes stored in the @adapter. The returned pointer is
  * valid until the next function is called on the adapter.
