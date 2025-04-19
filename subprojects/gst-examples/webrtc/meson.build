@@ -2,8 +2,7 @@ gst_req = '>= 1.14.0'
 gstsdp_dep = dependency('gstreamer-sdp-1.0', version : gst_req,
     fallback : ['gst-plugins-base', 'sdp_dep'])
 
-libsoup_dep = dependency('libsoup-2.4', version : '>=2.48',
-    fallback : ['libsoup', 'libsoup_dep'], required: false)
+libsoup_dep = dependency('libsoup-3.0', allow_fallback: true, required: false)
 json_glib_dep = dependency('json-glib-1.0',
     fallback : ['json-glib', 'json_glib_dep'], required: false)
 
