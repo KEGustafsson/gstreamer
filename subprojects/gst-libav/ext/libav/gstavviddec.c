@@ -1922,6 +1922,7 @@ gst_ffmpegviddec_video_frame (GstFFMpegVidDec * ffmpegdec,
   GstVideoCodecFrame *output_frame;
   GstFFMpegVidDecVideoFrame *out_dframe;
   GstBufferPool *pool;
+  gboolean ref_output_buffer;
 
   if (G_UNLIKELY (!ffmpegdec->context))
     goto no_codec;
@@ -2174,6 +2175,14 @@ gst_ffmpegviddec_video_frame (GstFFMpegVidDec * ffmpegdec,
     }
   }
 
+
+  /* Temporarily drop ref on output buffer to avoid copies */
+  ref_output_buffer = FALSE;
+  if (!gst_buffer_is_writable (output_frame->output_buffer)) {
+    gst_buffer_unref (output_frame->output_buffer);
+    ref_output_buffer = TRUE;
+  }
+
   /* Temporarily release the video decoder stream lock so that other
    * threads can continue decoding (e.g. call get_frame()) while data
    * is being pushed downstream.
@@ -2183,6 +2192,9 @@ gst_ffmpegviddec_video_frame (GstFFMpegVidDec * ffmpegdec,
       gst_video_decoder_finish_frame (GST_VIDEO_DECODER (ffmpegdec),
       output_frame);
   GST_VIDEO_DECODER_STREAM_LOCK (ffmpegdec);
+
+  if (ref_output_buffer)
+    gst_buffer_ref (output_frame->output_buffer);
 
 beach:
   GST_DEBUG_OBJECT (ffmpegdec, "return flow %s, got frame: %d",
