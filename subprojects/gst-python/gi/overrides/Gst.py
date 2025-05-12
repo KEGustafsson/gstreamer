@@ -48,6 +48,17 @@ python module to use with Gst 0.10"
     warnings.warn(warn_msg, RuntimeWarning)
 
 
+class Float(float):
+    '''
+    A wrapper to force conversion to G_TYPE_FLOAT instead of G_TYPE_DOUBLE when
+    used in e.g. Gst.ValueArray.
+    '''
+    __gtype__ = GObject.TYPE_FLOAT
+
+
+__all__.append('Float')
+
+
 # Ensuring that PyGObject loads the URIHandler interface
 # so we can force our own implementation soon enough (in gstmodule.c)
 class URIHandler(Gst.URIHandler):
@@ -583,8 +594,26 @@ __all__.append('FractionRange')
 
 
 class ValueArray(Gst.ValueArray):
-    def __init__(self, array):
+    def __init__(self, array=[]):
         self.array = list(array)
+
+    def append(self, item):
+        self.array.append(item)
+
+    def prepend(self, item):
+        self.array = [item] + self.array
+
+    @staticmethod
+    def append_value(this, item):
+        this.append(item)
+
+    @staticmethod
+    def prepend_value(this, item):
+        this.prepend(item)
+
+    @staticmethod
+    def get_size(this):
+        return len(this.array)
 
     def __getitem__(self, index):
         return self.array[index]
@@ -607,8 +636,26 @@ __all__.append('ValueArray')
 
 
 class ValueList(Gst.ValueList):
-    def __init__(self, array):
+    def __init__(self, array=[]):
         self.array = list(array)
+
+    def append(self, item):
+        self.array.append(item)
+
+    def prepend(self, item):
+        self.array = [item] + self.array
+
+    @staticmethod
+    def append_value(this, item):
+        this.append(item)
+
+    @staticmethod
+    def prepend_value(this, item):
+        this.prepend(item)
+
+    @staticmethod
+    def get_size(this):
+        return len(this.array)
 
     def __getitem__(self, index):
         return self.array[index]
