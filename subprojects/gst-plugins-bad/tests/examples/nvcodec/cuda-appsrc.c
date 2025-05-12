@@ -16,6 +16,23 @@
  * Boston, MA 02110-1301, USA.
  */
 
+/* This example demonstrates how to share pass CUDA memory to GStreamer Appsrc.
+ *
+ * Overview:
+ * - User selects RGB values via command line arguments
+ * - CUDA runtime API is used to allocate memory on the device and set to
+ * specified RGB values. This step represents any type of user application that
+ * is using the CUDA runtime API to process video data.
+ * - Use GStreamer appsrc element (in blocking push mode) to pass the CUDA
+ * frames into the pipeline.
+ * - Output is written to "output.mp4" file in the current working directory.
+ *
+ * NOTE: In this example code, GStreamer's dlopen-ed CUDA DRIVER API functions
+ * (decleared in cuda-gst.h) will be used instead of ones in decleared
+ * in cuda.h. The main diffrence is that the CUDA DRIVER API functions start
+ * with "cu" prefix, while the GStreamer loaded ones start with "Cu".
+ */
+
 #ifdef HAVE_CONFIG_H
 #include <config.h>
 #endif
@@ -29,6 +46,7 @@
 
 #include <cuda_runtime.h>
 
+#include <glib.h>
 #include <stdbool.h>
 #include <stdio.h>
 
@@ -40,6 +58,11 @@
 
 #define CUSTOM_META_NAME "GstCudaAppsrcTestMeta"
 
+// Default RGB values
+#define DEFAULT_R 0
+#define DEFAULT_G 0
+#define DEFAULT_B 0
+
 gpointer appsrc_thread_func(gpointer data);
 bool check_cuda_result(CUresult result);
 bool cuda_check_error(cudaError_t result);
@@ -50,6 +73,7 @@ void set_cuda_rbg_color(unsigned char *cuda_mem, size_t width, size_t height,
 struct AppSrcData {
   GstElement *appsrc;
   GstCudaContext *cuda_context;
+  unsigned char r, g, b;
 };
 
 // Helper function to check CUDA DRIVER API results
@@ -116,6 +140,9 @@ gpointer appsrc_thread_func(gpointer data) {
   struct AppSrcData *app_src_data = (struct AppSrcData *)data;
   GstAppSrc *appsrc = GST_APP_SRC(app_src_data->appsrc);
   GstCudaContext *cuda_context = app_src_data->cuda_context;
+  unsigned char r = app_src_data->r;
+  unsigned char g = app_src_data->g;
+  unsigned char b = app_src_data->b;
 
   // Clock PTS for the frames
   GstClockTime pts = 0;
@@ -128,11 +155,11 @@ gpointer appsrc_thread_func(gpointer data) {
   size_t cuda_mem_size = width * height * 3;
   if (!cuda_check_error(cudaMalloc((void **)&cuda_mem, cuda_mem_size))) {
     gst_printerrln("Failed to allocate CUDA memory");
-    goto cleanup;
+    return NULL;
   }
 
-  // Set frame to solid red
-  set_cuda_rbg_color(cuda_mem, width, height, 0, 0, 255);
+  // Set frame to solid color
+  set_cuda_rbg_color(cuda_mem, width, height, r, g, b);
 
   // Setup appsrc caps
   char caps_str[256];
@@ -149,9 +176,11 @@ gpointer appsrc_thread_func(gpointer data) {
   gst_video_info_set_format(&output_info, GST_VIDEO_FORMAT_RGB, width, height);
 
   for (int i = 0; i < NUM_FRAMES; i++) {
+    // Create a cuda stream for this frame
+    GstCudaStream *stream = gst_cuda_stream_new(cuda_context);
     // ALlocate a GStreamer cuda buffer
     GstMemory *mem =
-        gst_cuda_allocator_alloc(NULL, cuda_context, NULL, &output_info);
+        gst_cuda_allocator_alloc(NULL, cuda_context, stream, &output_info);
     if (!mem) {
       gst_printerrln("Failed to allocate memory for conversion");
       return NULL;
@@ -191,10 +220,10 @@ gpointer appsrc_thread_func(gpointer data) {
                                    src_stride, frame_height,
                                    cudaMemcpyDeviceToDevice));
 
-    // Set the timestamp
+    // Set the timestamp (this is not a live source)
     GST_BUFFER_PTS(output_buf) = pts;
     GST_BUFFER_DURATION(output_buf) =
-        gst_util_uint64_scale_int(1, GST_SECOND, 15);
+        gst_util_uint64_scale_int(1, GST_SECOND, FPS);
     pts += GST_BUFFER_DURATION(output_buf);
 
     // Push the buffer to the appsrc
@@ -212,16 +241,37 @@ gpointer appsrc_thread_func(gpointer data) {
   gst_println("Pushing EOS to the appsrc");
   gst_app_src_end_of_stream(appsrc);
   return NULL;
-
-cleanup:
-
-  return NULL;
 }
 
-gint main(gint argc, gchar **argv) {
+int main(int argc, char **argv) {
   GMainLoop *loop = NULL;
   GstElement *pipeline = NULL;
   const gchar *tags[] = {NULL};
+
+  // GOptionContext for RGB
+  gint r = DEFAULT_R, g = DEFAULT_G, b = DEFAULT_B;
+  GOptionEntry entries[] = {
+      {"red", 'r', 0, G_OPTION_ARG_INT, &r, "Red value (0-255)", NULL},
+      {"green", 'g', 0, G_OPTION_ARG_INT, &g, "Green value (0-255)", NULL},
+      {"blue", 'b', 0, G_OPTION_ARG_INT, &b, "Blue value (0-255)", NULL},
+      {NULL}};
+  GOptionContext *opt_ctx = g_option_context_new("CUDA RGB appsrc example");
+  g_option_context_add_main_entries(opt_ctx, entries, NULL);
+  g_option_context_add_group(opt_ctx, gst_init_get_option_group());
+  GError *opt_err = NULL;
+  if (!g_option_context_parse(opt_ctx, &argc, &argv, &opt_err)) {
+    fprintf(stderr, "option parsing failed: %s\n", opt_err->message);
+    g_clear_error(&opt_err);
+    g_option_context_free(opt_ctx);
+    return 1;
+  }
+  g_option_context_free(opt_ctx);
+  if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) {
+    fprintf(stderr, "RGB values must be in 0-255\n");
+    return 1;
+  }
+
+  gst_println("RGB value being used: 0x%02X%02X%02X", r, g, b);
 
   // Initialize GStreamer
   gst_init(&argc, &argv);
@@ -288,7 +338,8 @@ gint main(gint argc, gchar **argv) {
   GstElement *appsrc = gst_bin_get_by_name(GST_BIN(pipeline), "src");
 
   // Create a thread to push frames to the appsrc
-  struct AppSrcData app_src_data = {appsrc, cuda_context};
+  struct AppSrcData app_src_data = {appsrc, cuda_context, (unsigned char)r,
+                                    (unsigned char)g, (unsigned char)b};
   g_thread_new("appsrc_thread", appsrc_thread_func, &app_src_data);
 
   // Start the pipeline
