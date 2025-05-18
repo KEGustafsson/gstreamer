@@ -362,7 +362,8 @@ gst_analytics_relation_meta_transform (GstBuffer * transbuf,
       g_quark_to_string (type));
 
   if (GST_META_TRANSFORM_IS_COPY (type) ||
-      GST_VIDEO_META_TRANSFORM_IS_SCALE (type)) {
+      GST_VIDEO_META_TRANSFORM_IS_SCALE (type) ||
+      GST_VIDEO_META_TRANSFORM_IS_SCALE_CROP (type)) {
     GstAnalyticsRelationMeta *rmeta = (GstAnalyticsRelationMeta *) meta;
     GstAnalyticsRelationMeta *new = (GstAnalyticsRelationMeta *)
         gst_buffer_get_meta (transbuf, GST_ANALYTICS_RELATION_META_API_TYPE);

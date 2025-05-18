@@ -75,7 +75,29 @@ static gboolean
 gst_analytics_od_mtd_meta_transform (GstBuffer * transbuf,
     GstAnalyticsMtd * transmtd, GstBuffer * buffer, GQuark type, gpointer data)
 {
-  if (GST_VIDEO_META_TRANSFORM_IS_SCALE (type)) {
+  if (GST_VIDEO_META_TRANSFORM_IS_SCALE_CROP (type)) {
+    GstVideoMetaTransformScaleCrop *trans = data;
+    GstAnalyticsODMtdData *oddata =
+        gst_analytics_relation_meta_get_mtd_data (transmtd->meta,
+        transmtd->id);
+
+    gint64 relative_input_x = oddata->x - trans->in_rectangle.x;
+    relative_input_x *= trans->out_rectangle.w;
+
+    oddata->x = trans->out_rectangle.x +
+        (relative_input_x / trans->in_rectangle.w);
+
+    gint64 relative_input_y = oddata->y - trans->in_rectangle.y;
+    relative_input_y *= trans->out_rectangle.h;
+    oddata->y = trans->out_rectangle.y +
+        (relative_input_y / trans->in_rectangle.h);
+
+    gint64 width_tmp = oddata->w * trans->out_rectangle.w;
+    oddata->w = width_tmp / trans->in_rectangle.w;
+
+    gint64 height_tmp = oddata->h * trans->out_rectangle.h;
+    oddata->h = height_tmp / trans->in_rectangle.h;
+  } else if (GST_VIDEO_META_TRANSFORM_IS_SCALE (type)) {
     GstVideoMetaTransform *trans = data;
     gint ow, oh, nw, nh;
     GstAnalyticsODMtdData *oddata;
@@ -99,6 +121,8 @@ gst_analytics_od_mtd_meta_transform (GstBuffer * transbuf,
 
     oddata->h *= nh;
     oddata->h /= oh;
+  } else {
+    return FALSE;
   }
 
   return TRUE;
