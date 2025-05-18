@@ -865,6 +865,25 @@ gst_video_meta_transform_scale_get_quark (void)
   return _value;
 }
 
+/**
+ * gst_video_meta_transform_scale_crop_get_quark:
+ *
+ * Get the #GQuark for the "gst-video-scale-crop" metadata transform operation.
+ *
+ * Returns: a #GQuark
+ *
+ * Since: 1.28
+ */
+GQuark
+gst_video_meta_transform_scale_crop_get_quark (void)
+{
+  static GQuark _value = 0;
+
+  if (_value == 0) {
+    _value = g_quark_from_static_string ("gst-video-scale-crop");
+  }
+  return _value;
+}
 
 GType
 gst_video_gl_texture_upload_meta_api_get_type (void)

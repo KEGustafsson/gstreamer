@@ -4009,6 +4009,13 @@ It is not valid to use this macro with a TILED format.</doc>
         </parameter>
       </parameters>
     </function-macro>
+    <function-macro name="VIDEO_META_TRANSFORM_IS_SCALE_CROP" c:identifier="GST_VIDEO_META_TRANSFORM_IS_SCALE_CROP" introspectable="0">
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
+      <parameters>
+        <parameter name="type">
+        </parameter>
+      </parameters>
+    </function-macro>
     <function-macro name="VIDEO_NE" c:identifier="GST_VIDEO_NE" introspectable="0">
       <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/video-format.h"/>
       <parameters>
@@ -12642,6 +12649,60 @@ defined in @meta and will fail to update if they are not.</doc>
         </return-value>
       </function>
     </record>
+    <record name="VideoMetaTransformScaleCrop" c:type="GstVideoMetaTransformScaleCrop" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h">Extra data passed to a video transform #GstMetaTransformFunction such as:
+"gst-video-scale-crop".</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
+      <field name="in_info" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h">the input #GstVideoInfo</doc>
+        <type name="VideoInfo" c:type="const GstVideoInfo*"/>
+      </field>
+      <field name="in_rectangle" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h">the input #GstVideoRectangle</doc>
+        <type name="VideoRectangle" c:type="GstVideoRectangle"/>
+      </field>
+      <field name="out_info" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h">the output #GstVideoInfo</doc>
+        <type name="VideoInfo" c:type="const GstVideoInfo*"/>
+      </field>
+      <field name="out_rectangle" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h">the output #GstVideoRectangle</doc>
+        <type name="VideoRectangle" c:type="GstVideoRectangle"/>
+      </field>
+      <method name="rectangle" c:identifier="gst_video_meta_transform_scale_crop_rectangle" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">Applies the scaling and cropping operation described by @transform
+on @rect, modifying it.
+
+If the @clamp is false, the output rectangle could be in
+part or totally outside of the image.</doc>
+        <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
+        <return-value transfer-ownership="none">
+          <type name="none" c:type="void"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="transform" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">A #GstVideoMetaTransformScaleCrop</doc>
+            <type name="VideoMetaTransformScaleCrop" c:type="const GstVideoMetaTransformScaleCrop*"/>
+          </instance-parameter>
+          <parameter name="rect" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">a rectangle in the coordinate of the original image</doc>
+            <type name="VideoRectangle" c:type="GstVideoRectangle*"/>
+          </parameter>
+          <parameter name="clamp" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">TRUE if the output rectangle is cropped to the output image</doc>
+            <type name="gboolean" c:type="gboolean"/>
+          </parameter>
+        </parameters>
+      </method>
+      <function name="get_quark" c:identifier="gst_video_meta_transform_scale_crop_get_quark" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">Get the #GQuark for the "gst-video-scale-crop" metadata transform operation.</doc>
+        <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">a #GQuark</doc>
+          <type name="GLib.Quark" c:type="GQuark"/>
+        </return-value>
+      </function>
+    </record>
     <bitfield name="VideoMultiviewFlags" glib:type-name="GstVideoMultiviewFlags" glib:get-type="gst_video_multiview_flags_get_type" c:type="GstVideoMultiviewFlags">
       <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/video-info.h">GstVideoMultiviewFlags are used to indicate extra properties of a
 stereo/multiview stream beyond the frame layout and buffer mapping
@@ -19713,6 +19774,14 @@ see gst_video_formats_raw().</doc>
       <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
       <return-value transfer-ownership="none">
         <type name="Gst.MetaInfo" c:type="const GstMetaInfo*"/>
+      </return-value>
+    </function>
+    <function name="video_meta_transform_scale_crop_get_quark" c:identifier="gst_video_meta_transform_scale_crop_get_quark" moved-to="VideoMetaTransformScaleCrop.get_quark" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">Get the #GQuark for the "gst-video-scale-crop" metadata transform operation.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">a #GQuark</doc>
+        <type name="GLib.Quark" c:type="GQuark"/>
       </return-value>
     </function>
     <function name="video_meta_transform_scale_get_quark" c:identifier="gst_video_meta_transform_scale_get_quark" moved-to="VideoMetaTransform.scale_get_quark">
