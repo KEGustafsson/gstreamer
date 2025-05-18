@@ -80,23 +80,14 @@ gst_analytics_od_mtd_meta_transform (GstBuffer * transbuf,
     GstAnalyticsODMtdData *oddata =
         gst_analytics_relation_meta_get_mtd_data (transmtd->meta,
         transmtd->id);
+    GstVideoRectangle rect = { oddata->x, oddata->y, oddata->w, oddata->h };
 
-    gint64 relative_input_x = oddata->x - trans->in_rectangle.x;
-    relative_input_x *= trans->out_rectangle.w;
+    gst_video_meta_transform_scale_crop_rectangle (trans, &rect, FALSE);
 
-    oddata->x = trans->out_rectangle.x +
-        (relative_input_x / trans->in_rectangle.w);
-
-    gint64 relative_input_y = oddata->y - trans->in_rectangle.y;
-    relative_input_y *= trans->out_rectangle.h;
-    oddata->y = trans->out_rectangle.y +
-        (relative_input_y / trans->in_rectangle.h);
-
-    gint64 width_tmp = oddata->w * trans->out_rectangle.w;
-    oddata->w = width_tmp / trans->in_rectangle.w;
-
-    gint64 height_tmp = oddata->h * trans->out_rectangle.h;
-    oddata->h = height_tmp / trans->in_rectangle.h;
+    oddata->x = rect.x;
+    oddata->y = rect.y;
+    oddata->w = rect.w;
+    oddata->h = rect.h;
   } else if (GST_VIDEO_META_TRANSFORM_IS_SCALE (type)) {
     GstVideoMetaTransform *trans = data;
     gint ow, oh, nw, nh;
