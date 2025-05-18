@@ -223,6 +223,11 @@ typedef struct {
   GstVideoRectangle out_rectangle;
 } GstVideoMetaTransformScaleCrop;
 
+GST_VIDEO_API
+void gst_video_meta_transform_scale_crop_rectangle (
+  const GstVideoMetaTransformScaleCrop * transform,
+  GstVideoRectangle * rect, gboolean clamp);
+
 /**
  * GstVideoGLTextureType:
  * @GST_VIDEO_GL_TEXTURE_TYPE_LUMINANCE: Luminance texture, GL_LUMINANCE

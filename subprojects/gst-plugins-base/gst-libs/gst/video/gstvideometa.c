@@ -885,6 +885,52 @@ gst_video_meta_transform_scale_crop_get_quark (void)
   return _value;
 }
 
+/**
+ * gst_video_meta_transform_scale_crop_rectangle:
+ * @transform: A #GstVideoMetaTransformScaleCrop
+ * @rect: a rectangle in the coordinate of the original image
+ * @clamp: TRUE if the output rectangle is cropped to the output image
+ *
+ * Applies the scaling and cropping operation described by @transform
+ * on @rect, modifying it.
+ *
+ * If the @clamp is false, the output rectangle could be in
+ * part or totally outside of the image.
+ *
+ * Since: 1.28
+ */
+void
+gst_video_meta_transform_scale_crop_rectangle (const
+    GstVideoMetaTransformScaleCrop * transform, GstVideoRectangle * rect,
+    gboolean clamp)
+{
+  gint64 relative_input_x = rect->x - transform->in_rectangle.x;
+  relative_input_x *= transform->out_rectangle.w;
+
+  rect->x = transform->out_rectangle.x +
+      (relative_input_x / transform->in_rectangle.w);
+
+  gint64 relative_input_y = rect->y - transform->in_rectangle.y;
+  relative_input_y *= transform->out_rectangle.h;
+  rect->y = transform->out_rectangle.y +
+      (relative_input_y / transform->in_rectangle.h);
+
+  gint64 width_tmp = rect->w * transform->out_rectangle.w;
+  rect->w = width_tmp / transform->in_rectangle.w;
+
+  gint64 height_tmp = rect->h * transform->out_rectangle.h;
+  rect->h = height_tmp / transform->in_rectangle.h;
+
+  if (rect->x < 0)
+    rect->x = 0;
+  if (rect->y < 0)
+    rect->y = 0;
+  if (rect->w > GST_VIDEO_INFO_WIDTH (transform->out_info))
+    rect->w = GST_VIDEO_INFO_WIDTH (transform->out_info);
+  if (rect->h > GST_VIDEO_INFO_HEIGHT (transform->out_info))
+    rect->h = GST_VIDEO_INFO_HEIGHT (transform->out_info);
+}
+
 GType
 gst_video_gl_texture_upload_meta_api_get_type (void)
 {
