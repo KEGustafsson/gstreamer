@@ -74,6 +74,7 @@ struct _GstRTPBaseDepayload
  *   buffer will be pushed. If this function returns %NULL, nothing is pushed.
  * @packet_lost: signal the depayloader about packet loss
  * @handle_event: custom event handling
+ * @src_handle_event: source pad even handler. Since: 1.28.
  * @process_rtp_packet: Same as the process virtual function, but slightly more
  * efficient, since it is passed the rtp buffer structure that has already
  * been mapped (with GST_MAP_READ) by the base class and thus does not have
@@ -104,6 +105,10 @@ struct _GstRTPBaseDepayloadClass
   /* the default implementation does the default actions for events but
    * implementation can override. */
   gboolean (*handle_event) (GstRTPBaseDepayload * filter, GstEvent * event);
+
+  /* the default implementation does the default actions for events but
+   * implementation can override. */
+  gboolean (*src_handle_event) (GstRTPBaseDepayload * filter, GstEvent * event);
 
   GstBuffer * (*process_rtp_packet) (GstRTPBaseDepayload *base, GstRTPBuffer * rtp_buffer);
 
