@@ -219,6 +219,8 @@ static void gst_vtenc_finalize (GObject * obj);
 static gboolean gst_vtenc_start (GstVideoEncoder * enc);
 static gboolean gst_vtenc_stop (GstVideoEncoder * enc);
 static void gst_vtenc_output_loop (GstVTEnc * self);
+static gboolean gst_vtenc_negotiate_downstream (GstVTEnc * self,
+    GstVideoCodecFrame * frame);
 static gboolean gst_vtenc_set_format (GstVideoEncoder * enc,
     GstVideoCodecState * input_state);
 static GstFlowReturn gst_vtenc_handle_frame (GstVideoEncoder * enc,
@@ -254,7 +256,7 @@ static void gst_vtenc_session_configure_realtime (GstVTEnc * self,
 
 static GstFlowReturn gst_vtenc_encode_frame (GstVTEnc * self,
     GstVideoCodecFrame * frame);
-static void gst_vtenc_enqueue_buffer (void *outputCallbackRefCon,
+static void gst_vtenc_encoding_callback (void *outputCallbackRefCon,
     void *sourceFrameRefCon, OSStatus status, VTEncodeInfoFlags infoFlags,
     CMSampleBufferRef sampleBuffer);
 static gboolean gst_vtenc_buffer_is_keyframe (GstVTEnc * self,
@@ -779,10 +781,10 @@ gst_vtenc_set_flushing_flag (GstVTEnc * self)
 }
 
 static GstFlowReturn
-gst_vtenc_finish_encoding (GstVTEnc * self, gboolean is_flushing)
+gst_vtenc_drain_encoder (GstVTEnc * self, gboolean is_flushing)
 {
   GST_DEBUG_OBJECT (self,
-      "complete encoding and clean buffer queue, is flushing %d", is_flushing);
+      "draining decoder and output queue, is flushing %d", is_flushing);
   OSStatus vt_status;
 
   /* In case of EOS before the first buffer/caps */
@@ -832,6 +834,25 @@ gst_vtenc_finish_encoding (GstVTEnc * self, gboolean is_flushing)
         "buffer queue not cleaned, output thread returned %s",
         gst_flow_get_name (self->downstream_ret));
 
+  /* Because of DTS offset calc, the first frame is pushed only if the next frame arrives.
+   * Otherwise we need to finish / release it manually here. */
+  if (self->first_frame) {
+    GstVideoCodecFrame *frame = self->first_frame;
+    self->first_frame = NULL;
+
+    GST_DEBUG_OBJECT (self,
+        "first frame never pushed downstream, sending or releasing now");
+
+    if (is_flushing || !gst_vtenc_negotiate_downstream (self, frame)) {
+      self->downstream_ret =
+          is_flushing ? GST_FLOW_OK : GST_FLOW_NOT_NEGOTIATED;
+      gst_video_encoder_release_frame (GST_VIDEO_ENCODER_CAST (self), frame);
+    } else {
+      self->downstream_ret =
+          gst_video_encoder_finish_frame (GST_VIDEO_ENCODER_CAST (self), frame);
+    }
+  }
+
   return self->downstream_ret;
 }
 
@@ -842,6 +863,8 @@ gst_vtenc_start (GstVideoEncoder * enc)
 
   /* DTS can be negative if b-frames are enabled */
   gst_video_encoder_set_min_pts (enc, GST_SECOND * 60 * 60 * 1000);
+  self->dts_offset = GST_CLOCK_TIME_NONE;
+  self->first_frame = NULL;
 
   self->is_flushing = FALSE;
   self->downstream_ret = GST_FLOW_OK;
@@ -1079,7 +1102,7 @@ gst_vtenc_set_format (GstVideoEncoder * enc, GstVideoCodecState * state)
   VTCompressionSessionRef session;
 
   if (self->input_state) {
-    gst_vtenc_finish_encoding (self, FALSE);
+    gst_vtenc_drain_encoder (self, FALSE);
     gst_video_codec_state_unref (self->input_state);
   }
 
@@ -1135,12 +1158,14 @@ gst_vtenc_signal_ignored_alpha_component (GstVTEnc * self)
 }
 
 static gboolean
-gst_vtenc_negotiate_downstream (GstVTEnc * self, CMSampleBufferRef sbuf)
+gst_vtenc_negotiate_downstream (GstVTEnc * self, GstVideoCodecFrame * frame)
 {
   gboolean result;
   GstCaps *caps;
   GstStructure *s;
   GstVideoCodecState *state;
+  GstCoreMediaMeta *meta =
+      gst_buffer_get_core_media_meta (frame->output_buffer);
 
   caps = gst_pad_get_pad_template_caps (GST_VIDEO_ENCODER_SRC_PAD (self));
   caps = gst_caps_make_writable (caps);
@@ -1165,7 +1190,7 @@ gst_vtenc_negotiate_downstream (GstVTEnc * self, CMSampleBufferRef sbuf)
       GstBuffer *codec_data_buf;
       guint8 sps[12];
 
-      fmt = CMSampleBufferGetFormatDescription (sbuf);
+      fmt = CMSampleBufferGetFormatDescription (meta->sample_buf);
       atoms = CMFormatDescriptionGetExtension (fmt,
           kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms);
 
@@ -1293,7 +1318,7 @@ static GstFlowReturn
 gst_vtenc_finish (GstVideoEncoder * enc)
 {
   GstVTEnc *self = GST_VTENC_CAST (enc);
-  return gst_vtenc_finish_encoding (self, FALSE);
+  return gst_vtenc_drain_encoder (self, FALSE);
 }
 
 static gboolean
@@ -1302,7 +1327,7 @@ gst_vtenc_flush (GstVideoEncoder * enc)
   GstVTEnc *self = GST_VTENC_CAST (enc);
   GstFlowReturn ret;
 
-  ret = gst_vtenc_finish_encoding (self, TRUE);
+  ret = gst_vtenc_drain_encoder (self, TRUE);
 
   return (ret == GST_FLOW_OK);
 }
@@ -1424,42 +1449,6 @@ gst_vtenc_set_colorimetry (GstVTEnc * self, VTCompressionSessionRef session)
   }
 }
 
-static gboolean
-gst_vtenc_compute_dts_offset (GstVTEnc * self, gint fps_n, gint fps_d)
-{
-  gint num_offset_frames;
-
-  // kVTCompressionPropertyKey_AllowFrameReordering enables B-Frames
-  if (!self->allow_frame_reordering ||
-      (self->specific_format_id == kCMVideoCodecType_H264
-          && self->h264_profile == GST_H264_PROFILE_BASELINE)) {
-    num_offset_frames = 0;
-  } else {
-    if (self->specific_format_id == kCMVideoCodecType_H264) {
-      // H264 encoder always sets 2 max_num_ref_frames
-      num_offset_frames = 1;
-    } else {
-      // HEVC encoder uses B-pyramid
-      num_offset_frames = 2;
-    }
-  }
-
-  if (fps_d == 0 && num_offset_frames != 0) {
-    GST_ERROR_OBJECT (self,
-        "Variable framerate is not supported with B-Frames");
-    return FALSE;
-  }
-
-  self->dts_offset =
-      gst_util_uint64_scale (num_offset_frames * GST_SECOND,
-      self->video_info.fps_d, self->video_info.fps_n);
-
-  GST_DEBUG_OBJECT (self, "DTS Offset:%" GST_TIME_FORMAT,
-      GST_TIME_ARGS (self->dts_offset));
-
-  return TRUE;
-}
-
 static VTCompressionSessionRef
 gst_vtenc_create_session (GstVTEnc * self)
 {
@@ -1492,7 +1481,21 @@ gst_vtenc_create_session (GstVTEnc * self)
         TRUE);
 #endif
 
+  /* This was set in gst_vtenc_negotiate_specific_format_details() */
+  g_assert_cmpint (self->specific_format_id, !=, 0);
+
   if (self->profile_level) {
+    /* If there's no B-frames, the DTS offset doesn't need to be calculated
+     * (kVTCompressionPropertyKey_AllowFrameReordering enables B-Frames) */
+    if (!self->allow_frame_reordering
+        || CFStringHasPrefix (self->profile_level, CFSTR ("H264_Baseline"))) {
+      self->dts_offset = 0;
+    } else if (self->video_info.fps_n == 0) {
+      GST_ERROR_OBJECT (self,
+          "Variable framerate is not supported with B-Frames");
+      goto beach;
+    }
+
     pb_attrs = CFDictionaryCreateMutable (NULL, 0,
         &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     gst_vtutil_dict_set_i32 (pb_attrs, kCVPixelBufferWidthKey,
@@ -1501,20 +1504,10 @@ gst_vtenc_create_session (GstVTEnc * self)
         self->video_info.height);
   }
 
-  /* This was set in gst_vtenc_negotiate_specific_format_details() */
-  g_assert_cmpint (self->specific_format_id, !=, 0);
-
-  if (self->profile_level) {
-    if (!gst_vtenc_compute_dts_offset (self, self->video_info.fps_d,
-            self->video_info.fps_n)) {
-      goto beach;
-    }
-  }
-
   status = VTCompressionSessionCreate (NULL,
       self->video_info.width, self->video_info.height,
       self->specific_format_id, encoder_spec, pb_attrs, NULL,
-      gst_vtenc_enqueue_buffer, self, &session);
+      gst_vtenc_encoding_callback, self, &session);
   GST_INFO_OBJECT (self, "VTCompressionSessionCreate for %d x %d => %d",
       self->video_info.width, self->video_info.height, (int) status);
   if (status != noErr) {
@@ -1906,14 +1899,14 @@ gst_vtenc_update_latency (GstVTEnc * self)
 }
 
 static void
-gst_vtenc_update_timestamps (GstVTEnc * self, GstVideoCodecFrame * frame,
+gst_vtenc_set_timestamps_from_sample_buf (GstVideoCodecFrame * frame,
     CMSampleBufferRef sample_buf)
 {
   CMTime pts = CMSampleBufferGetOutputPresentationTimeStamp (sample_buf);
   frame->pts = CMTIME_TO_GST_CLOCK_TIME (pts);
   CMTime dts = CMSampleBufferGetOutputDecodeTimeStamp (sample_buf);
   if (CMTIME_IS_VALID (dts)) {
-    frame->dts = CMTIME_TO_GST_CLOCK_TIME (dts) - self->dts_offset;
+    frame->dts = CMTIME_TO_GST_CLOCK_TIME (dts);
   }
 }
 
@@ -2280,7 +2273,7 @@ release:
 }
 
 static void
-gst_vtenc_enqueue_buffer (void *outputCallbackRefCon,
+gst_vtenc_encoding_callback (void *outputCallbackRefCon,
     void *sourceFrameRefCon,
     OSStatus status,
     VTEncodeInfoFlags infoFlags, CMSampleBufferRef sampleBuffer)
@@ -2348,12 +2341,35 @@ gst_vtenc_enqueue_buffer (void *outputCallbackRefCon,
   /* We are dealing with block buffers here, so we don't need
    * to enable the use of the video meta API on the core media buffer */
   frame->output_buffer = gst_core_media_buffer_new (sampleBuffer, FALSE, NULL);
+  gst_vtenc_set_timestamps_from_sample_buf (frame, sampleBuffer);
 
-  gst_vtenc_update_timestamps (self, frame, sampleBuffer);
+  g_mutex_lock (&self->queue_mutex);
+
+  /* VT can give us frames with DTS>PTS. We need to offset DTS by the max possible difference
+   * between PTS and DTS, which can be calculated from the PTS diff between the 1st and 2nd frame */
+  if (self->first_frame) {
+    self->dts_offset = frame->pts - self->first_frame->pts;
+    GST_INFO_OBJECT (self, "Calculated DTS offset: %" GST_TIME_FORMAT,
+        GST_TIME_ARGS (self->dts_offset));
+
+    if (GST_CLOCK_TIME_IS_VALID (self->first_frame->dts))
+      self->first_frame->dts -= self->dts_offset;
+
+    gst_vec_deque_push_tail (self->output_queue, self->first_frame);
+    self->first_frame = NULL;
+  } else if (!GST_CLOCK_TIME_IS_VALID (self->dts_offset)) {
+    self->first_frame = frame;
+    g_mutex_unlock (&self->queue_mutex);
+    return;
+  }
+
+  if (GST_CLOCK_TIME_IS_VALID (self->dts_offset)
+      && GST_CLOCK_TIME_IS_VALID (frame->dts)) {
+    frame->dts -= self->dts_offset;
+  }
 
   /* Limit the amount of frames in our output queue
    * to avoid processing too many frames ahead */
-  g_mutex_lock (&self->queue_mutex);
   while (gst_vec_deque_get_length (self->output_queue) >
       VTENC_OUTPUT_QUEUE_SIZE) {
     g_cond_wait (&self->queue_cond, &self->queue_mutex);
@@ -2372,7 +2388,6 @@ static void
 gst_vtenc_output_loop (GstVTEnc * self)
 {
   GstVideoCodecFrame *outframe;
-  GstCoreMediaMeta *meta;
   GstFlowReturn ret = GST_FLOW_OK;
   gboolean should_pause;
 
@@ -2404,9 +2419,8 @@ gst_vtenc_output_loop (GstVTEnc * self)
     }
     g_mutex_unlock (&self->queue_mutex);
 
-    if (self->negotiate_downstream &&
-        (meta = gst_buffer_get_core_media_meta (outframe->output_buffer))) {
-      if (!gst_vtenc_negotiate_downstream (self, meta->sample_buf)) {
+    if (self->negotiate_downstream) {
+      if (!gst_vtenc_negotiate_downstream (self, outframe)) {
         ret = GST_FLOW_NOT_NEGOTIATED;
         gst_video_encoder_release_frame (GST_VIDEO_ENCODER_CAST (self),
             outframe);
@@ -2420,7 +2434,10 @@ gst_vtenc_output_loop (GstVTEnc * self)
 
     gst_vtenc_update_latency (self);
 
-    GST_LOG_OBJECT (self, "finishing frame %d", outframe->system_frame_number);
+    GST_LOG_OBJECT (self,
+        "finishing frame %d dts %" GST_TIME_FORMAT " pts %" GST_TIME_FORMAT,
+        outframe->system_frame_number,
+        GST_TIME_ARGS (outframe->dts), GST_TIME_ARGS (outframe->pts));
     GST_VIDEO_ENCODER_STREAM_UNLOCK (self);
     /* releases frame, even if it has no output buffer (i.e. failed to encode) */
     ret =

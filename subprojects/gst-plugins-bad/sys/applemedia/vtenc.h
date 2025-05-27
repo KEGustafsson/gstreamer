@@ -102,7 +102,6 @@ struct _GstVTEnc
   GstVideoInfo video_info;
   VTCompressionSessionRef session;
   CFDictionaryRef keyframe_props;
-  GstClockTime dts_offset;
 
   GstVecDeque * output_queue;
   /* Protects output_queue, is_flushing and pause_task */
@@ -127,6 +126,10 @@ struct _GstVTEnc
    * We can't do it straight from the setter as that would often deadlock,
    * so we instead reconfigure on next encode call. */
   gboolean require_reconfigure;
+
+  /* DTS offset = frame1 PTS - frame2 PTS */
+  GstClockTime dts_offset;
+  GstVideoCodecFrame *first_frame;
 };
 
 GType gst_vtenc_get_type (void);
