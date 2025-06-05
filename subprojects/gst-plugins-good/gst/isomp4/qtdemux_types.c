@@ -256,6 +256,8 @@ static const QtNodeType qt_node_types[] = {
   {FOURCC_fpcm, "RAW Float PCM", 0},
   {FOURCC_pcmC, "RAW PCM Configuration Box", 0},
   {FOURCC_chnl, "Channel Layout Box", 0},
+  {FOURCC_sbas, "Subsegment Association Box", 0},
+  {FOURCC_lvc1, "Low Complexity Enhancement Video Coding Sample Entry", 0},
   {0, "unknown", 0,},
 };
 
