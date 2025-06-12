@@ -84,6 +84,7 @@ libs_sources += {
   'vulkan': pathsep.join(doc_sources)
 }
 
+vulkan_headers_version = '>=1.4.317'
 vulkan_priv_sources = []
 vulkan_xcb_sources = []
 vulkan_xcb_headers = []
@@ -113,9 +114,9 @@ vulkan_conf_options = [
 foreach option : vulkan_conf_options
   vulkan_conf.set(option, 0)
 endforeach
-
+vulkan_headers_dep = dependency('vulkan-headers', required: true, version: vulkan_headers_version)
 if ['ios', 'darwin'].contains(host_system)
-  vulkan_dep = dependency('vulkan', method: 'pkg-config', required : false)
+  vulkan_dep = dependency('vulkan', method: 'pkg-config', required : false, version: vulkan_headers_version)
   if not vulkan_dep.found()
     # - ios does not support the loader/validation layers
     # - We need to link directly to MoltenVK to be able to use
@@ -124,7 +125,10 @@ if ['ios', 'darwin'].contains(host_system)
     #   on implementing a proper Metal extension for Vulkan
     #   https://github.com/KhronosGroup/MoltenVK/issues/492
     objcpp = meson.get_compiler('objcpp')
-    vulkan_dep = objcpp.find_library('MoltenVK', required : vulkan_opt)
+    vulkan_lib = objcpp.find_library('MoltenVK', required : vulkan_opt)
+    if vulkan_lib.found()
+      vulkan_dep = declare_dependency(dependencies: [vulkan_headers_dep, vulkan_lib])
+    endif
   endif
 elif host_system == 'windows'
   vulkan_root = run_command(python3, '-c', 'import os; print(os.environ.get("VK_SDK_PATH"))', check: false).stdout().strip()
@@ -139,20 +143,15 @@ elif host_system == 'windows'
     vulkan_lib = cc.find_library('vulkan-1', dirs: vulkan_lib_dir,
                                  required : vulkan_opt)
 
-    vulkan_inc_dir = join_paths(vulkan_root, 'Include')
-    has_vulkan_header = cc.has_header('vulkan/vulkan_core.h',
-                                      args: '-I' + vulkan_inc_dir,
-                                      required: vulkan_opt)
-
-    if vulkan_lib.found() and has_vulkan_header
-      vulkan_dep = declare_dependency(include_directories: include_directories(vulkan_inc_dir),
-                                      dependencies: vulkan_lib)
+    if vulkan_lib.found()
+      vulkan_dep = declare_dependency(dependencies: [vulkan_headers_dep, vulkan_lib])
     endif
   endif
 else
-  vulkan_dep = dependency('vulkan', method: 'pkg-config', required: false)
+  vulkan_dep = dependency('vulkan', method: 'pkg-config', required : false, version: vulkan_headers_version)
   if not vulkan_dep.found()
-    vulkan_dep = cc.find_library('vulkan', required: vulkan_opt)
+    vulkan_lib = cc.find_library('vulkan', required: vulkan_opt)
+    vulkan_dep = declare_dependency( dependencies: [vulkan_headers_dep, vulkan_lib])
   endif
 endif
 
