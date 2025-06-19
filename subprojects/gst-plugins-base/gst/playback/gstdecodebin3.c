@@ -600,6 +600,8 @@ static void mq_slot_free (GstDecodebin3 * dbin, MultiQueueSlot * slot);
 
 static void handle_stream_switch (GstDecodebin3 * dbin);
 
+static const gchar *stream_in_collection (GstStreamCollection * collection,
+    gchar * sid);
 static GstStreamCollection *get_merged_collection (GstDecodebin3 * dbin);
 static void update_requested_selection (GstDecodebin3 * dbin,
     DecodebinCollection * new_collection);
@@ -1993,6 +1995,25 @@ sink_event_function (GstPad * sinkpad, GstDecodebin3 * dbin, GstEvent * event)
       /* Make sure group ids will be recalculated */
       input->group_id = GST_GROUP_ID_INVALID;
       INPUT_LOCK (dbin);
+      /* If this doesn't belong to the current input collection, reset the collection for this */
+      if (dbin->input_collection && dbin->input_collection->collection) {
+        const gchar *stream_id = NULL;
+        gst_event_parse_stream_start (event, &stream_id);
+        if (stream_id
+            && !stream_in_collection (dbin->input_collection->collection,
+                (gchar *) stream_id)) {
+          GstMessage *msg;
+          GST_DEBUG_OBJECT (sinkpad,
+              "Incoming stream-start doesn't belong to current collection");
+          msg = handle_stream_collection_locked (dbin, NULL, input);
+          if (msg) {
+            INPUT_UNLOCK (dbin);
+            gst_element_post_message ((GstElement *) dbin, msg);
+            INPUT_LOCK (dbin);
+          }
+        }
+      }
+
       recalculate_group_id (dbin);
       INPUT_UNLOCK (dbin);
       break;
@@ -2685,10 +2706,8 @@ handle_stream_collection_locked (GstDecodebin3 * dbin,
   }
 
   /* Replace collection in input */
-  if (input->collection)
-    gst_object_unref (input->collection);
-  if (collection)
-    input->collection = gst_object_ref (collection);
+  gst_object_replace ((GstObject **) & input->collection,
+      (GstObject *) collection);
   GST_DEBUG_OBJECT (dbin, "Setting collection %p on input %p", collection,
       input);
 
