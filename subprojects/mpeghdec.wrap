@@ -1,0 +1,3 @@
+[wrap-git]
+url = https://github.com/Fraunhofer-IIS/mpeghdec.git
+revision = r2.0.1
