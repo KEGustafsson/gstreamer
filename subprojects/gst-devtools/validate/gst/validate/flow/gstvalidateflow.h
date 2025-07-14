@@ -23,6 +23,9 @@
  * Boston, MA 02111-1307, USA.
  */
 
+#ifndef __GST_VALIDATE_FLOW_H__
+#define __GST_VALIDATE_FLOW_H__
+
 #include <gst/gst.h>
 #include "../../gst/validate/validate.h"
 
@@ -32,3 +35,5 @@ G_DECLARE_FINAL_TYPE (ValidateFlowOverride, validate_flow_override,
     VALIDATE, FLOW_OVERRIDE, GstValidateOverride);
 
 G_END_DECLS
+
+#endif // __GST_VALIDATE_FLOW_H__
