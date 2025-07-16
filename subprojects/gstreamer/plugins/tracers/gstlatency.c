@@ -540,6 +540,7 @@ do_query_post (GstLatencyTracer * tracer, GstClockTime ts, GstPad * pad,
 /* tracer class */
 
 /* Define the GType for GstLatencyTracerFlags */
+#define GST_TYPE_LATENCY_TRACER_FLAGS (gst_latency_tracer_flags_get_type())
 static GType
 gst_latency_tracer_flags_get_type (void)
 {
@@ -739,6 +740,8 @@ gst_latency_tracer_class_init (GstLatencyTracerClass * klass)
   GST_OBJECT_FLAG_SET (tr_element_latency, GST_OBJECT_FLAG_MAY_BE_LEAKED);
   GST_OBJECT_FLAG_SET (tr_element_reported_latency,
       GST_OBJECT_FLAG_MAY_BE_LEAKED);
+
+  gst_type_mark_as_plugin_api (GST_TYPE_LATENCY_TRACER_FLAGS, 0);
 }
 
 static void

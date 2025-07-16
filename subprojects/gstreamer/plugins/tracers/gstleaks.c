@@ -1411,4 +1411,6 @@ gst_leaks_tracer_class_init (GstLeaksTracerClass * klass)
   klass->activity_get_checkpoint = gst_leaks_tracer_activity_get_checkpoint;
   klass->activity_log_checkpoint = gst_leaks_tracer_activity_log_checkpoint;
   klass->activity_stop_tracking = gst_leaks_tracer_activity_stop_tracking;
+
+  gst_type_mark_as_plugin_api (GST_TYPE_LEAKS_STACK_TRACE_FLAGS, 0);
 }
