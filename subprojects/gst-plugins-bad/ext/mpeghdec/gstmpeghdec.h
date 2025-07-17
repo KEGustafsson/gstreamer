@@ -37,18 +37,17 @@
 #include "mpeghdecoder.h"
 
 G_BEGIN_DECLS
-
 #define GST_TYPE_MPEGHDEC (gst_mpeghdec_get_type())
 #define GST_MPEGHDEC(obj) (G_TYPE_CHECK_INSTANCE_CAST((obj), GST_TYPE_MPEGHDEC, GstMpeghDec))
 #define GST_MPEGHDEC_CLASS(klass) \
   (G_TYPE_CHECK_CLASS_CAST((klass), GST_TYPE_MPEGHDEC, GstMpeghDecClass))
 #define GST_IS_MPEGHDEC(obj) (G_TYPE_CHECK_INSTANCE_TYPE((obj), GST_TYPE_MPEGHDEC))
 #define GST_IS_MPEGHDEC_CLASS(klass) (G_TYPE_CHECK_CLASS_TYPE((klass), GST_TYPE_MPEGHDEC))
-
 typedef struct _GstMpeghDec GstMpeghDec;
 typedef struct _GstMpeghDecClass GstMpeghDecClass;
 
-typedef enum {
+typedef enum
+{
   /* Off */
   GST_MPEGH_DRC_EFFECT_TYPE_OFF = -1,
   /* None */
@@ -67,7 +66,8 @@ typedef enum {
   GST_MPEGH_DRC_EFFECT_TYPE_GENERAL = 6
 } GstMpeghEffectType;
 
-struct _GstMpeghDec {
+struct _GstMpeghDec
+{
   GstAudioDecoder element;
 
   HANDLE_MPEGH_DECODER_CONTEXT dec;
@@ -80,18 +80,24 @@ struct _GstMpeghDec {
   gfloat drcBoostFactor;
   gboolean albumMode;
 
-  gint32* decode_buffer;
-  gfloat* convert_buffer;
+  gint channels;
+  gint sampleRate;
+  GstAudioChannelPosition positions[64];
+
+  gint32 *decode_buffer;
+  gfloat *convert_buffer;
+
+  GstAudioInfo info;
 };
 
-struct _GstMpeghDecClass {
+struct _GstMpeghDecClass
+{
   GstAudioDecoderClass parent_class;
 };
 
-GType gst_mpeghdec_get_type(void);
+GType gst_mpeghdec_get_type (void);
 
-GST_ELEMENT_REGISTER_DECLARE(mpeghdec);
+GST_ELEMENT_REGISTER_DECLARE (mpeghdec);
 
 G_END_DECLS
-
 #endif /* __GSTMPEGHDEC_H__ */
