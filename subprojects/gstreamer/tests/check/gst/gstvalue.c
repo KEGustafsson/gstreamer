@@ -3495,6 +3495,70 @@ GST_START_TEST (test_serialize_deserialize_caps)
 
 GST_END_TEST;
 
+GST_START_TEST (test_serialize_deserialize_caps_in_set)
+{
+  GValue value = G_VALUE_INIT, value2 = G_VALUE_INIT;
+  GValue tvalue = G_VALUE_INIT;
+  const gchar tensors[] =
+      "(caps/set){"
+      " ["
+      "   tensor/strided,"
+      "     tensor-id=tensor-a,"
+      "     dims=<3>"
+      " ],["
+      "   tensor/strided,"
+      "     tensor-id=tensor-b," "     dims=<3,5>" " ]" "}";
+
+  g_value_init (&tvalue, GST_TYPE_SET);
+  fail_unless (gst_value_deserialize (&tvalue, tensors));
+
+  GstCaps *caps_with_tensors = gst_caps_new_simple ("video/x-raw",
+      "foo", G_TYPE_INT, 10,
+      "bar", G_TYPE_STRING, "test",
+      "tensors", GST_TYPE_SET, &tvalue,
+      NULL);
+  GstCaps *caps, *caps2;
+  gchar *serialized;
+
+  g_value_unset (&tvalue);
+  g_value_init (&value, GST_TYPE_CAPS);
+
+  caps = caps_with_tensors;
+  fail_if (GST_CAPS_REFCOUNT_VALUE (caps) != 1);
+
+  /* and assign caps to gvalue */
+  g_value_take_boxed (&value, caps);
+  fail_if (GST_CAPS_REFCOUNT_VALUE (caps) != 1);
+
+  /* now serialize it */
+  serialized = gst_value_serialize (&value);
+  GST_DEBUG ("serialized caps to %s", serialized);
+  fail_unless (serialized != NULL);
+
+  /* refcount should not change */
+  fail_if (GST_CAPS_REFCOUNT_VALUE (caps) != 1);
+
+  /* now deserialize again */
+  fail_unless (gst_value_deserialize (&value2, serialized));
+
+  caps2 = g_value_get_boxed (&value2);
+  fail_if (GST_CAPS_REFCOUNT_VALUE (caps2) != 1);
+
+  /* they should be equal */
+  fail_unless (gst_caps_is_equal (caps, caps2));
+  fail_unless (gst_caps_is_any (caps) == gst_caps_is_any (caps2));
+
+  _test_serialize_deserialize_boxed_in_structure (caps, GST_TYPE_CAPS);
+  /* cleanup */
+  g_free (serialized);
+
+  g_value_unset (&value);
+  g_value_unset (&value2);
+}
+
+GST_END_TEST;
+
+
 GST_START_TEST (test_int_range)
 {
   GValue range = { 0, };
@@ -4258,16 +4322,43 @@ GST_END_TEST;
 GST_START_TEST (test_deserialize_set)
 {
   GValue value = { 0 };
-  const gchar *strings = "{ test }";
+  gchar *str;
 
-  gchar *str = g_strdup (strings);
+  str = g_strdup ("{ test }");
   g_value_init (&value, GST_TYPE_SET);
-
   fail_unless (gst_value_deserialize (&value, str));
-
   g_value_unset (&value);
   g_free (str);
 
+  str = g_strdup ("(/set){ test }");
+  g_value_init (&value, GST_TYPE_SET);
+  fail_unless (gst_value_deserialize (&value, str));
+  g_value_unset (&value);
+  g_free (str);
+
+  str = g_strdup ("(/set){ test }");
+  g_value_init (&value, GST_TYPE_SET);
+  fail_unless (gst_value_deserialize (&value, str));
+  g_value_unset (&value);
+  g_free (str);
+
+  str = g_strdup ("(string/set){ test }");
+  g_value_init (&value, GST_TYPE_SET);
+  fail_unless (gst_value_deserialize (&value, str));
+  g_value_unset (&value);
+  g_free (str);
+
+  str = g_strdup ("(caps/set){ [s-name, sf-1=1] }");
+  g_value_init (&value, GST_TYPE_SET);
+  fail_unless (gst_value_deserialize (&value, str));
+  g_value_unset (&value);
+  g_free (str);
+
+  str = g_strdup ("(caps/set){ [s-name, sf-1=1;s-name, sf-1=2] }");
+  g_value_init (&value, GST_TYPE_SET);
+  fail_unless (gst_value_deserialize (&value, str));
+  g_value_unset (&value);
+  g_free (str);
 }
 
 GST_END_TEST;
@@ -5098,6 +5189,7 @@ gst_value_suite (void)
   tcase_add_test (tc_chain, test_date_time);
   tcase_add_test (tc_chain, test_fraction_range);
   tcase_add_test (tc_chain, test_serialize_deserialize_caps);
+  tcase_add_test (tc_chain, test_serialize_deserialize_caps_in_set);
   tcase_add_test (tc_chain, test_compare_caps);
   tcase_add_test (tc_chain, test_int_range);
   tcase_add_test (tc_chain, test_int64_range);
