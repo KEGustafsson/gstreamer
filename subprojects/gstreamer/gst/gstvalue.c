@@ -3046,7 +3046,7 @@ _priv_gst_value_parse_value (gchar * str,
   s = str;
   if (_priv_gst_value_parse_type_cast (s, &s, &container_type, &default_type)) {
     if (G_UNLIKELY (container_type != G_TYPE_INVALID && G_VALUE_TYPE (value)
-            != container_type)) {
+            != G_TYPE_INVALID && G_VALUE_TYPE (value) != container_type)) {
       GST_DEBUG ("value type doesn't match annotation container type");
       return FALSE;
     }
@@ -4730,11 +4730,18 @@ gst_value_is_subset_list_list (const GValue * value1, const GValue * value2)
     const GValue *child1 = &vlist1->fields[it1];
     gboolean seen = FALSE;
 
-    for (it2 = 0; it2 < len2; it2++) {
+    for (it2 = 0; it2 < len2 && !seen; it2++) {
       const GValue *child2 = &vlist2->fields[it2];
-      if (gst_value_compare (child1, child2) == GST_VALUE_EQUAL) {
-        seen = TRUE;
-        break;
+      switch (gst_value_compare (child1, child2)) {
+        case GST_VALUE_EQUAL:
+          seen = TRUE;
+          break;
+        case GST_VALUE_UNORDERED:
+          if (gst_value_is_subset (child1, child2))
+            seen = TRUE;
+          break;
+        default:
+          continue;
       }
     }
     if (!seen)
@@ -7165,12 +7172,12 @@ gst_value_init_and_copy (GValue * dest, const GValue * src)
   g_return_if_fail (dest != NULL);
 
   type = G_VALUE_TYPE (src);
-  /* We need to shortcut GstValueList/GstValueArray copying because:
+  /* We need to shortcut GstValueList/GstValueArray/GstValueSet copying because:
    * * g_value_init would end up allocating something
    * * which g_value_copy would then free and re-alloc.
    *
    * Instead directly call the copy */
-  if (type == GST_TYPE_LIST || type == GST_TYPE_ARRAY) {
+  if (type == GST_TYPE_LIST || type == GST_TYPE_ARRAY || type == GST_TYPE_SET) {
     dest->g_type = type;
     gst_value_copy_list_or_array (src, dest);
     return;
