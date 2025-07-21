@@ -2504,6 +2504,8 @@ _priv_gst_value_get_abbrs (gint * n_abbrs)
       {"list", GST_TYPE_LIST}
       ,
       {"set", GST_TYPE_SET}
+      ,
+      {"caps", GST_TYPE_CAPS}
     };
     _num = G_N_ELEMENTS (dyn_abbrs);
     /* permanently allocate and copy the array now */
