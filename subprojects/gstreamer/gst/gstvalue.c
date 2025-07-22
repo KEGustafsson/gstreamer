@@ -7397,6 +7397,19 @@ gst_value_is_fixed (const GValue * value)
         return FALSE;
     }
     return TRUE;
+  } else if (type == GST_TYPE_SET) {
+    gint size, n;
+    const GValue *kid;
+
+    /* check recursively */
+    size = gst_value_set_get_size (value);
+    for (n = 0; n < size; n++) {
+      kid = gst_value_set_get_value (value, n);
+      if (!gst_value_is_fixed (kid))
+        return FALSE;
+    }
+    return TRUE;
+
   } else if (GST_VALUE_HOLDS_FLAG_SET (value)) {
     /* Flagsets are only fixed if there are no 'don't care' bits */
     return (gst_value_get_flagset_mask (value) == GST_FLAG_SET_MASK_EXACT);
