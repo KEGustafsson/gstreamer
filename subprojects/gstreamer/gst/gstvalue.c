@@ -6866,7 +6866,13 @@ gst_value_intersect_caps (GValue * dest, const GValue * value1, const GValue *
   empty = gst_caps_is_empty (icaps);
 
   if (dest != NULL) {
-    g_value_init (dest, GST_TYPE_CAPS);
+    if (dest->g_type != GST_TYPE_CAPS) {
+      if (dest->g_type != G_TYPE_INVALID)
+        g_value_unset (dest);
+
+      g_value_init (dest, GST_TYPE_CAPS);
+    }
+
     gst_value_set_caps (dest, icaps);
   }
   gst_caps_unref (icaps);
