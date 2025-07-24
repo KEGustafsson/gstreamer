@@ -1115,6 +1115,26 @@ gst_value_set_append_value (GValue * value, const GValue * append_value)
 }
 
 /**
+ * gst_value_set_append_and_take_value:
+ * @value: a #GValue of type #GST_TYPE_SET
+ * @append_value: (transfer full): the value to append
+ *
+ * Appends @append_value to the GstValueSet in @value.
+ *
+ * Since: 1.28
+ */
+void
+gst_value_set_append_and_take_value (GValue * value, GValue * append_value)
+{
+  g_return_if_fail (GST_VALUE_HOLDS_SET (value));
+  g_return_if_fail (G_IS_VALUE (append_value));
+  g_return_if_fail (gst_value_list_or_array_are_compatible (value,
+          append_value));
+
+  _gst_value_list_append_and_take_value (value, append_value);
+}
+
+/**
  * gst_value_set_prepend_value:
  * @value: a #GValue of type #GST_TYPE_SET
  * @prepend_value: the value to prepend
