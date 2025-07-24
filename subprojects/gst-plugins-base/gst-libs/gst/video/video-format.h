@@ -680,6 +680,15 @@ typedef enum {
    */
   GST_VIDEO_FORMAT_NV16_10LE40,
 
+  /**
+   * GST_VIDEO_FORMAT_RGB_Z16:
+   * 
+   * Packed RGB with Z16, 16 bits per channel.
+   * This format is used for depth maps where the RGB channels are used to
+   * store the XYZ coordinates and the Z channel is used for depth information.
+   */
+  GST_VIDEO_FORMAT_RGB_Z16,
+
   /* Update GST_VIDEO_FORMAT_LAST below when adding more formats here */
 } GstVideoFormat;
 
@@ -690,7 +699,7 @@ typedef enum {
  *
  * Since: 1.26
  */
-#define GST_VIDEO_FORMAT_LAST (GST_VIDEO_FORMAT_NV16_10LE40 + 1)
+#define GST_VIDEO_FORMAT_LAST (GST_VIDEO_FORMAT_RGB_Z16 + 1)
 
 #define GST_VIDEO_MAX_PLANES 4
 #define GST_VIDEO_MAX_COMPONENTS 4
