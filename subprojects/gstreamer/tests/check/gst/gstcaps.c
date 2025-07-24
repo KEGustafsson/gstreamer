@@ -1283,43 +1283,43 @@ GST_START_TEST (test_intersect_caps_set_in_caps)
     "     tensor/strided,"
     "       tensor-id = tensor-a,"
     "       dims = <(int)[1, 5]>,"
-    "       dims-order = (string)row-major,"
-    "       type = (string)float32"
-    "   ]"
-    "}"
-  );
+  "       dims-order = (string)row-major,"
+  "       type = (string)float32"
+  "   ]"
+  "}"
+);
 
-  subset = gst_caps_from_string (
-    "video/x-raw,"
-    " width = 10,"
-    " tensors = (caps/set) {"
-    "   ["
-    "     tensor/strided,"
-    "       tensor-id = tensor-a,"
-    "       dims = <(int)3>,"
-    "       dims-order = (string)row-major,"
-    "       type = (string)float32"
-    "   ]"
-    "}"
-  );
+subset = gst_caps_from_string (
+  "video/x-raw,"
+  " width = 10,"
+  " tensors = (caps/set) {"
+  "   ["
+  "     tensor/strided,"
+  "       tensor-id = tensor-a,"
+  "       dims = <(int)3>,"
+  "       dims-order = (string)row-major,"
+  "       type = (string)float32"
+  "   ]"
+  "}"
+);
 
-  expected_intersect = gst_caps_from_string (
-    "video/x-raw,"
-    " width = 10,"
-    " tensors = (caps/set) {"
-    "   ["
-    "     tensor/strided,"
-    "       tensor-id = tensor-a,"
-    "       dims = <(int)3>,"
-    "       dims-order = (string)row-major,"
-    "       type = (string)float32"
-    "   ]"
-    "}"
-  );
+expected_intersect = gst_caps_from_string (
+  "video/x-raw,"
+  " width = 10,"
+  " tensors = (caps/set) {"
+  "   ["
+  "     tensor/strided,"
+  "       tensor-id = tensor-a,"
+  "       dims = <(int)3>,"
+  "       dims-order = (string)row-major,"
+  "       type = (string)float32"
+  "   ]"
+  "}"
+);
 
-  /* *INDENT-ON* */
+/* *INDENT-ON* */
 
-  /* Check intersect set where only one element of set match */
+/* Check intersect set where only one element of set match */
   fail_unless (gst_caps_can_intersect (subset, superset));
 
   intersect = gst_caps_intersect (superset, subset);
