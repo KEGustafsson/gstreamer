@@ -71,8 +71,8 @@ static GstStaticPadTemplate sink_template = GST_STATIC_PAD_TEMPLATE ("sink",
     GST_PAD_ALWAYS,
     GST_STATIC_CAPS ("audio/x-mpeg-h, "
         "stream-format = (string) { mhm1, mha1 }, "
-        "profile = (string) { low-complexity, baseline }, "
-        "level = (int) [ 1, 4 ], " "rate = (int)48000")
+        "profile = (string) baseline, "
+        "level = (int) { 1, 2, 3, 4 }, " "rate = (int)48000")
     );
 
 static GstStaticPadTemplate src_template = GST_STATIC_PAD_TEMPLATE ("src",
