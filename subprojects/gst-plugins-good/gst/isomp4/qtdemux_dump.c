@@ -400,36 +400,45 @@ qtdemux_dump_stsd_mhaC (GstQTDemux * qtdemux, GstByteReader * data, int depth)
   GST_LOG_OBJECT (qtdemux, "%*s  sample rate:    %d", depth, "",
       (sample_rate >> 16));
 
-  if (!gst_byte_reader_get_uint32_be (data, &size) ||
-      !qt_atom_parser_get_fourcc (data, &fourcc))
-    return FALSE;
+  while (gst_byte_reader_get_remaining (data) > 0) {
 
-  if (fourcc != FOURCC_mhaC) {
-    GST_WARNING_OBJECT (qtdemux, "mha1 sample entry does not contain mhaC "
-        "configuration box; actual fourCC: %" GST_FOURCC_FORMAT " size: %"
-        G_GUINT32_FORMAT, GST_FOURCC_ARGS (fourcc), size);
-    return FALSE;
+    if (!gst_byte_reader_get_uint32_be (data, &size) ||
+        !qt_atom_parser_get_fourcc (data, &fourcc))
+      return FALSE;
+
+    GST_LOG_OBJECT (qtdemux,
+        "%*s  fourcc: %" GST_FOURCC_FORMAT " with size: %" G_GUINT32_FORMAT,
+        depth, "", GST_FOURCC_ARGS (fourcc), size);
+
+    if (fourcc == FOURCC_mhaC) {
+      if (!gst_byte_reader_get_uint8 (data, &config_version) ||
+          !gst_byte_reader_get_uint8 (data, &mpegh3da_profile_level_indication)
+          || !gst_byte_reader_get_uint8 (data, &reference_channel_layout)
+          || !gst_byte_reader_get_uint16_be (data, &mpegh3da_config_length)
+          || !gst_byte_reader_skip (data, mpegh3da_config_length))
+        return FALSE;
+
+      GST_LOG_OBJECT (qtdemux,
+          "%*s  config version:                           %d", depth, "",
+          (gint) config_version);
+      GST_LOG_OBJECT (qtdemux,
+          "%*s  MPEG-H 3D audio profile level indication: %d", depth, "",
+          (gint) mpegh3da_profile_level_indication);
+      GST_LOG_OBJECT (qtdemux,
+          "%*s  reference channel layout:                 %d", depth, "",
+          (gint) reference_channel_layout);
+      GST_LOG_OBJECT (qtdemux,
+          "%*s  MPEG-H 3D audio configuration length:     %" G_GUINT16_FORMAT,
+          depth, "", mpegh3da_config_length);
+    } else {
+      GST_LOG_OBJECT (qtdemux,
+          "mha1/mhm1 sample entry does contain unknown box; " "actual fourCC: %"
+          GST_FOURCC_FORMAT " size: %" G_GUINT32_FORMAT,
+          GST_FOURCC_ARGS (fourcc), size);
+      if (!gst_byte_reader_skip (data, size))
+        return FALSE;
+    }
   }
-
-  if (!gst_byte_reader_get_uint8 (data, &config_version) ||
-      !gst_byte_reader_get_uint8 (data, &mpegh3da_profile_level_indication) ||
-      !gst_byte_reader_get_uint8 (data, &reference_channel_layout) ||
-      !gst_byte_reader_get_uint16_be (data, &mpegh3da_config_length))
-    return FALSE;
-
-  GST_LOG_OBJECT (qtdemux,
-      "%*s  config version:                           %d", depth, "",
-      (gint) config_version);
-  GST_LOG_OBJECT (qtdemux,
-      "%*s  MPEG-H 3D audio profile level indication: %d", depth, "",
-      (gint) mpegh3da_profile_level_indication);
-  GST_LOG_OBJECT (qtdemux,
-      "%*s  reference channel layout:                 %d", depth, "",
-      (gint) reference_channel_layout);
-  GST_LOG_OBJECT (qtdemux,
-      "%*s  MPEG-H 3D audio configuration length:     %" G_GUINT16_FORMAT,
-      depth, "", mpegh3da_config_length);
-
   return TRUE;
 }
 
@@ -492,6 +501,7 @@ qtdemux_dump_stsd (GstQTDemux * qtdemux, GstByteReader * data, int depth)
           return FALSE;
         break;
       case FOURCC_mha1:
+      case FOURCC_mhm1:
         if (!qtdemux_dump_stsd_mhaC (qtdemux, &sub, depth + 1))
           return FALSE;
         break;

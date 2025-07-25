@@ -185,7 +185,6 @@ static const FormatInfo formats[] = {
   {"audio/x-wms", N_("Windows Media Speech"), FLAG_AUDIO, ""},
   {"audio/x-voxware", "Voxware", FLAG_AUDIO, ""},
   {"audio/x-xi", "Fasttracker 2 Extended Instrument", FLAG_AUDIO, "xi"},
-  {"audio/mhas", "MPEG-H 3D audio stream", FLAG_AUDIO, "mhas"},
 
 
   /* video formats with static descriptions */
@@ -306,6 +305,7 @@ static const FormatInfo formats[] = {
   {"audio/mpeg", NULL, FLAG_AUDIO, ""},
   {"audio/x-adpcm", NULL, FLAG_AUDIO, ""},
   {"audio/x-mace", NULL, FLAG_AUDIO, ""},
+  {"audio/x-mpeg-h", NULL, FLAG_AUDIO, ""},
   {"audio/x-pn-realaudio", NULL, FLAG_AUDIO, ""},
   {"audio/x-raw", NULL, FLAG_AUDIO, ""},
   {"audio/x-wma", NULL, FLAG_AUDIO, ""},
@@ -801,6 +801,11 @@ format_info_get_desc (const FormatInfo * info, const GstCaps * caps)
     }
     GST_WARNING ("Unexpected audio mpegversion in %" GST_PTR_FORMAT, caps);
     return g_strdup ("MPEG Audio");
+  } else if (strcmp (info->type, "audio/x-mpeg-h") == 0) {
+    const gchar *streamformat = gst_structure_get_string (s, "stream-format");
+    if (streamformat == NULL)
+      return g_strdup ("MPEG-H 3D Audio");
+    return g_strdup_printf ("MPEG-H 3D Audio (%s)", streamformat);
   } else if (strcmp (info->type, "audio/x-pn-realaudio") == 0) {
     gint ver = 0;
 

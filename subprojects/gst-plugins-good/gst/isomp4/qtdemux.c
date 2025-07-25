@@ -14545,10 +14545,8 @@ typedef enum
 
 static ParseMHAConfigResult
 qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
-    int offset, GstCaps * caps, gboolean mhaC_is_optional,
-    const gchar * sample_entry_name)
+    int offset, GstCaps * caps, gboolean mhaC_is_optional)
 {
-  gint len;
   guint32 mhaC_size, mhaC_fourcc;
   gint mhaC_data_offset;
   gint mhaC_data_end;
@@ -14557,6 +14555,13 @@ qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
   gint reference_channel_layout;
   guint16 mpegh3da_config_length;
   GstBuffer *mpegh3da_config_data;
+  const gchar *sample_entry_name;
+
+  if (mhaC_is_optional) {
+    sample_entry_name = "mhm1";
+  } else {
+    sample_entry_name = "mha1";
+  }
 
   /* These values (documented in ISO/IEC 23008-3, subclause 20.4.2) need to be
    * read here:
@@ -14571,18 +14576,6 @@ qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
    */
   const gint CONFIG_LENGTH_OFFSET = 1 + 1 + 1 + 2;
 
-  len = QT_UINT32 (stsd_entry_data);
-
-  if (G_UNLIKELY (len < (4 + 4))) {
-    if (!mhaC_is_optional) {
-      GST_ERROR_OBJECT (qtdemux, "%s sample entry does not contain sufficent"
-          " data for the mhaC box fourcc and size", sample_entry_name);
-      return MHAC_CORRUPTED_DATA;
-    } else {
-      return MHAC_OK;
-    }
-  }
-
   mhaC_size = QT_UINT32 (stsd_entry_data + offset);
   mhaC_fourcc = QT_FOURCC (stsd_entry_data + offset + 4);
 
@@ -14594,6 +14587,10 @@ qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
           GST_FOURCC_ARGS (mhaC_fourcc), mhaC_size);
       return MHAC_CORRUPTED_DATA;
     } else {
+      GST_INFO_OBJECT (qtdemux, "%s sample entry does not contain"
+          " mhaC configuration box; actual fourCC: %" GST_FOURCC_FORMAT
+          " size: %" G_GUINT32_FORMAT, sample_entry_name,
+          GST_FOURCC_ARGS (mhaC_fourcc), mhaC_size);
       return MHAC_OK;
     }
   }
@@ -14606,7 +14603,7 @@ qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
    * is there to exclude the box size (4 bytes) and fourCC
    * (4 bytes) that were already read above, because these two
    * come factored in the length that is recorded in "len". */
-  mhaC_data_end = offset + len - (4 + 4);
+  mhaC_data_end = offset + mhaC_size;
 
   /* Skip the box size (4 bytes) and fourCC (4 bytes). */
   mhaC_data_offset = offset + 4 + 4;
@@ -14620,7 +14617,7 @@ qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
     return MHAC_CORRUPTED_DATA;
   }
 
-  configuration_version = QT_UINT8 (stsd_entry_data + mhaC_data_offset + 0);
+  configuration_version = QT_UINT8 (stsd_entry_data + mhaC_data_offset);
   if (configuration_version != 1) {
     GST_INFO_OBJECT (qtdemux, "mhaC configuration box version "
         "is %d, which is unsupported (expected version 1)",
@@ -14666,17 +14663,15 @@ qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
           "level", G_TYPE_INT, audio_profile_level_indication - 0x0F, NULL);
       break;
     default:
-      GST_INFO_OBJECT (qtdemux, "mhaC configuration box audio profile level "
+      GST_WARNING_OBJECT (qtdemux, "mhaC configuration box audio profile level "
           "indication %#x is not supported", audio_profile_level_indication);
       return MHAC_UNSUPPORTED_VERSION;
   }
 
   /* This layout is defined in ISO/IEC 23091-3. */
-  // TODO: Interpret this. May not be strictly necessary though because
-  // decoders typically do set the channel layout by themselves.
   reference_channel_layout = QT_UINT8 (stsd_entry_data + mhaC_data_offset + 2);
-  GST_DEBUG_OBJECT (qtdemux, "mhaC configuration box reference channel "
-      "layout: %d", reference_channel_layout);
+  gst_caps_set_simple (caps, "reference-channel-layout", G_TYPE_INT,
+      reference_channel_layout, NULL);
 
   mpegh3da_config_length = QT_UINT16 (stsd_entry_data + mhaC_data_offset + 3);
   if (G_UNLIKELY (mpegh3da_config_length == 0)) {
@@ -14686,7 +14681,7 @@ qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
   }
 
   /* Move past the intial configuration fields that were just parsed.
-   * The offset should now be right at the mpeg3da config data. */
+   * The offset should now be right at the mpegh3da config data. */
   mhaC_data_offset += CONFIG_LENGTH_OFFSET;
 
   if (G_UNLIKELY ((mhaC_data_offset + mpegh3da_config_length) > mhaC_data_end)) {
@@ -17014,31 +17009,29 @@ qtdemux_parse_trak (GstQTDemux * qtdemux, GNode * trak, guint32 * mvhd_matrix)
             break;
           }
           case FOURCC_mha1:
-          {
-            switch (qtdemux_parse_mhaC_box (qtdemux, stsd_entry_data,
-                    offset, entry->caps, FALSE, "mha1")) {
-              case MHAC_CORRUPTED_DATA:
-                goto corrupt_file;
-              case MHAC_UNSUPPORTED_VERSION:
-                goto unknown_stream;
-              default:
-                break;
-            }
-            break;
-          }
           case FOURCC_mhm1:
           {
-            /* mhaC boxes are optional in mhm1 sample entries, since
-             * these contain MHAS audio data, and MHAS has in-band
-             * configuration data. */
-            switch (qtdemux_parse_mhaC_box (qtdemux, stsd_entry_data,
-                    offset, entry->caps, TRUE, "mhm1")) {
-              case MHAC_CORRUPTED_DATA:
-                goto corrupt_file;
-              case MHAC_UNSUPPORTED_VERSION:
-                goto unknown_stream;
-              default:
-                break;
+            len = QT_UINT32 (stsd_entry_data);
+            gint offsetPos = offset;
+            while (offsetPos < len) {
+              guint32 size = QT_UINT32 (stsd_entry_data + offsetPos);
+              guint32 fourcc_tmp = QT_FOURCC (stsd_entry_data + offsetPos + 4);
+
+              if (fourcc_tmp == FOURCC_mhaC) {
+                /* mhaC boxes are optional in mhm1 sample entries, since
+                 * these contain MHAS audio data, and MHAS has in-band
+                 * configuration data. */
+                switch (qtdemux_parse_mhaC_box (qtdemux, stsd_entry_data,
+                        offsetPos, entry->caps, fourcc == FOURCC_mhm1)) {
+                  case MHAC_CORRUPTED_DATA:
+                    goto corrupt_file;
+                  case MHAC_UNSUPPORTED_VERSION:
+                    goto unknown_stream;
+                  default:
+                    break;
+                }
+              }
+              offsetPos += size;
             }
             break;
           }
@@ -19480,22 +19473,21 @@ qtdemux_audio_caps (GstQTDemux * qtdemux, QtDemuxStream * stream,
       break;
     }
     case FOURCC_mha1:
-      /* There is currently no MIME type for MPEG-H mha1 data.
-       * Don't add framed=TRUE, since mha1 data must always
-       * come with frames pre-parsed by upstream (downstream
-       * won't be able to parse a raw mpeg3da stream). */
-      _codec ("MPEG-H 3D audio, mha1 samples");
-      caps = gst_caps_new_empty_simple ("audio/x-mha1");
-      break;
     case FOURCC_mhm1:
-      /* audio/mhas is an IANA registered MIME type.
-       * Add framed=TRUE, since MHAS data _could_ be parsed
-       * by downstream as well, and these caps indicate that
-       * downstream does not have to parse. */
-      _codec ("MPEG-H 3D audio stream, mhm1 samples");
-      caps = gst_caps_new_simple ("audio/mhas",
-          "framed", G_TYPE_BOOLEAN, TRUE, NULL);
+    {
+      caps = gst_caps_new_empty_simple ("audio/x-mpeg-h");
+      if (fourcc == FOURCC_mha1) {
+        gst_caps_set_simple (caps, "stream-format", G_TYPE_STRING, "mha1",
+            NULL);
+        _codec ("MPEG-H 3D audio, mha1 samples");
+      } else {
+        gst_caps_set_simple (caps, "stream-format", G_TYPE_STRING, "mhm1",
+            NULL);
+        gst_caps_set_simple (caps, "framed", G_TYPE_BOOLEAN, TRUE, NULL);
+        _codec ("MPEG-H 3D audio, mhm1 samples");
+      }
       break;
+    }
     case GST_MAKE_FOURCC ('q', 't', 'v', 'r'):
       /* ? */
     default:
