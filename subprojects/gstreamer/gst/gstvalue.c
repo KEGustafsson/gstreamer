@@ -5548,7 +5548,7 @@ gst_value_intersect_list_list (GValue * dest, const GValue * value1,
       gst_value_move (dest, &vlist->fields[0]);
       g_free (vlist);
     } else {
-      dest->g_type = GST_TYPE_LIST;
+      dest->g_type = value1->g_type;
       dest->data[0].v_pointer = vlist;
     }
   } else {
