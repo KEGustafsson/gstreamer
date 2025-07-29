@@ -6936,8 +6936,13 @@ gst_value_intersect (GValue * dest, const GValue * value1,
     return gst_value_intersect_list (dest, value2, value1);
 
   if (_gst_value_compare_nolist (value1, value2) == GST_VALUE_EQUAL) {
-    if (dest)
-      gst_value_init_and_copy (dest, value1);
+    if (dest) {
+      if (dest->g_type != G_TYPE_INVALID)
+        g_value_copy (value1, dest);
+      else
+        gst_value_init_and_copy (dest, value1);
+    }
+
     return TRUE;
   }
 
