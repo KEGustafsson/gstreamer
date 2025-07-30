@@ -7493,6 +7493,27 @@ gst_value_fixate (GValue * dest, const GValue * src)
     } else {
       g_value_unset (&temp);
     }
+  } else if (G_VALUE_TYPE (src) == GST_TYPE_SET) {
+    gboolean res = FALSE;
+    guint n, len;
+
+    len = gst_value_set_get_size (src);
+    g_value_init (dest, GST_TYPE_SET);
+    for (n = 0; n < len; n++) {
+      GValue kid = { 0 };
+      const GValue *orig_kid = gst_value_set_get_value (src, n);
+
+      if (!gst_value_fixate (&kid, orig_kid))
+        gst_value_init_and_copy (&kid, orig_kid);
+      else
+        res = TRUE;
+      _gst_value_array_append_and_take_value (dest, &kid);
+    }
+
+    if (!res)
+      g_value_unset (dest);
+
+    return res;
   } else if (G_VALUE_TYPE (src) == GST_TYPE_ARRAY) {
     gboolean res = FALSE;
     guint n, len;
