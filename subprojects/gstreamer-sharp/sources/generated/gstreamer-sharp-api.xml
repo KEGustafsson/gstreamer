@@ -28942,6 +28942,7 @@
       <member cname="GST_VIDEO_FORMAT_Y416_LE" name="Y416Le" value="136" />
       <member cname="GST_VIDEO_FORMAT_Y416_BE" name="Y416Be" value="137" />
       <member cname="GST_VIDEO_FORMAT_GRAY10_LE16" name="Gray10Le16" value="138" />
+      <member cname="GST_VIDEO_FORMAT_RGB_Z16" name="RgbZ16" value="139" />
     </enum>
     <enum name="VideoGLTextureOrientation" cname="GstVideoGLTextureOrientation" type="enum" gtype="gst_video_gl_texture_orientation_get_type">
       <member cname="GST_VIDEO_GL_TEXTURE_ORIENTATION_X_NORMAL_Y_NORMAL" name="NormalYNormal" value="0" />
