@@ -733,8 +733,7 @@ gst_onnx_inference_start (GstBaseTransform * trans)
             "Failed to create CUDA provider - dropping back to CPU: %s",
             api->GetErrorMessage (status));
         api->ReleaseStatus (status);
-        status =
-            OrtSessionOptionsAppendExecutionProvider_CPU (session_options, 1);
+        status = NULL;
       } else {
         status =
             api->SessionOptionsAppendExecutionProvider_CUDA_V2 (session_options,
@@ -744,9 +743,8 @@ gst_onnx_inference_start (GstBaseTransform * trans)
           GST_WARNING_OBJECT (self,
               "Failed to append CUDA provider - dropping back to CPU: %s",
               api->GetErrorMessage (status));
-          api->ReleaseStatus (status);
-          status =
-              OrtSessionOptionsAppendExecutionProvider_CPU (session_options, 1);
+          api->ReleaseStatus (status);;
+          status = NULL;
         }
       }
     }
@@ -764,13 +762,6 @@ gst_onnx_inference_start (GstBaseTransform * trans)
       break;
 #endif
     default:
-      status =
-          OrtSessionOptionsAppendExecutionProvider_CPU (session_options, 1);
-      if (status) {
-        GST_ERROR_OBJECT (self, "Failed to append CPU provider: %s",
-            api->GetErrorMessage (status));
-        goto error;
-      }
       break;
   }
 
