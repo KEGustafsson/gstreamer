@@ -61,6 +61,7 @@ struct is_error_code_enum<Aws::S3::S3Errors> : true_type {
 namespace gst::airtime
 {
 
+/// @brief Custom error category for S3 errors.
 class S3ErrorCategory : public std::error_category
 {
 public:
@@ -72,6 +73,9 @@ public:
     std::string message(int ev) const override;
 };
 
+/// @brief Creates an error code from an S3 error enumeration value.
+/// @param e The S3 error enumeration value.
+/// @return The corresponding error code.
 std::error_code make_error_code(Aws::S3::S3Errors e);
 
 } // namespace gst::airtime
