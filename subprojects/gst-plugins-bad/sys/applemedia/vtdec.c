@@ -1147,8 +1147,9 @@ create_format_description_from_codec_data (GstVtdec * vtdec,
       gst_vtutil_dict_set_data (atoms, CFSTR ("av1C"), map.data, MIN (map.size,
               4));
     }
-  } else
+  } else {
     gst_vtutil_dict_set_data (atoms, CFSTR ("avcC"), map.data, map.size);
+  }
 
   gst_vtutil_dict_set_object (extensions,
       CFSTR ("SampleDescriptionExtensionAtoms"), (CFTypeRef *) atoms);
