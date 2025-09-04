@@ -60,7 +60,8 @@ public:
     /// @param actual_size Size of the chunk in bytes. This is the actual size of the data that will be downloaded. It
     /// may be smaller than the standard size if the last chunk is smaller than the standard size.
     /// @param standard_size Size of the chunk in bytes. This is the size the total data is divided into.
-    /// @param priority Priority of the chunk, higher means higher priority. Default is 0.
+    /// @param priority Priority of the chunk, higher means higher priority. Default is 0 which means unprioritized
+    /// chunk.
     /// @note The priority can be used to prioritize chunks for download.
     S3URIChunkSpec(std::size_t index, std::uint64_t start_byte, std::uint64_t actual_size, std::uint64_t standard_size,
                    int priority = 0) :
@@ -99,6 +100,10 @@ public:
     void priority(int priority) noexcept
     {
         priority_ = priority;
+    }
+    void increasePriority(int delta = 1) noexcept
+    {
+        priority_ += delta;
     }
 
 private:
