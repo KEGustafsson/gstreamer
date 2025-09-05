@@ -16859,7 +16859,8 @@ qtdemux_parse_trak (GstQTDemux * qtdemux, GNode * trak, guint32 * mvhd_matrix)
                  * - reference channel layout (1 byte)
                  * - MPEG-H 3D audio configuration length (2 bytes)
                  */
-                guint8 configuration_version = gst_byte_reader_get_uint8_unchecked (&br);
+                guint8 configuration_version =
+                    gst_byte_reader_get_uint8_unchecked (&br);
                 if (configuration_version != 1) {
                   GST_INFO_OBJECT (qtdemux, "mhaC configuration box version "
                       "is %d, which is unsupported (expected version 1)",
@@ -16869,63 +16870,78 @@ qtdemux_parse_trak (GstQTDemux * qtdemux, GNode * trak, guint32 * mvhd_matrix)
 
                 /* These profile levels are defined in ISO/IEC 23008-3, subclause 5.3.2.
                  * Levels always start at 1. */
-                guint8 audio_profile_level_indication = gst_byte_reader_get_uint8_unchecked (&br);
+                guint8 audio_profile_level_indication =
+                    gst_byte_reader_get_uint8_unchecked (&br);
                 switch (audio_profile_level_indication) {
                   case 0x01:
                   case 0x02:
                   case 0x03:
                   case 0x04:
                   case 0x05:
-                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING, "main",
-                        "level", G_TYPE_INT, audio_profile_level_indication - 0x00, NULL);
+                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING,
+                        "main", "level", G_TYPE_INT,
+                        audio_profile_level_indication - 0x00, NULL);
                     break;
                   case 0x06:
                   case 0x07:
                   case 0x08:
                   case 0x09:
                   case 0x0A:
-                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING, "high",
-                        "level", G_TYPE_INT, audio_profile_level_indication - 0x05, NULL);
+                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING,
+                        "high", "level", G_TYPE_INT,
+                        audio_profile_level_indication - 0x05, NULL);
                     break;
                   case 0x0B:
                   case 0x0C:
                   case 0x0D:
                   case 0x0E:
                   case 0x0F:
-                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING, "low-complexity",
-                        "level", G_TYPE_INT, audio_profile_level_indication - 0x0A, NULL);
+                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING,
+                        "low-complexity", "level", G_TYPE_INT,
+                        audio_profile_level_indication - 0x0A, NULL);
                     break;
                   case 0x10:
                   case 0x11:
                   case 0x12:
                   case 0x13:
                   case 0x14:
-                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING, "baseline",
-                        "level", G_TYPE_INT, audio_profile_level_indication - 0x0F, NULL);
+                    gst_caps_set_simple (entry->caps, "profile", G_TYPE_STRING,
+                        "baseline", "level", G_TYPE_INT,
+                        audio_profile_level_indication - 0x0F, NULL);
                     break;
                   default:
-                    GST_WARNING_OBJECT (qtdemux, "mhaC configuration box audio profile level "
-                        "indication %#x is not supported", audio_profile_level_indication);
+                    GST_WARNING_OBJECT (qtdemux,
+                        "mhaC configuration box audio profile level "
+                        "indication %#x is not supported",
+                        audio_profile_level_indication);
                     goto unknown_stream;
                 }
 
                 /* This layout is defined in ISO/IEC 23091-3. */
-                guint8 reference_channel_layout = gst_byte_reader_get_uint8_unchecked (&br);
-                gst_caps_set_simple (entry->caps, "reference-channel-layout", G_TYPE_INT,
-                    reference_channel_layout, NULL);
+                guint8 reference_channel_layout =
+                    gst_byte_reader_get_uint8_unchecked (&br);
+                gst_caps_set_simple (entry->caps, "reference-channel-layout",
+                    G_TYPE_INT, reference_channel_layout, NULL);
 
-                guint16 mpegh3da_config_length = gst_byte_reader_get_uint16_be_unchecked (&br);
-                if (G_UNLIKELY ((mpegh3da_config_length == 0) || (mpegh3da_config_length > len - 8 - 5))) {
-                  GST_WARNING_OBJECT (qtdemux, "mhaC configuration box contains"
-                      " invalid configuration length %" G_GUINT16_FORMAT, mpegh3da_config_length);
+                guint16 mpegh3da_config_length =
+                    gst_byte_reader_get_uint16_be_unchecked (&br);
+                if (G_UNLIKELY ((mpegh3da_config_length == 0)
+                        || (mpegh3da_config_length > len - 8 - 5))) {
+                  GST_WARNING_OBJECT (qtdemux,
+                      "mhaC configuration box contains"
+                      " invalid configuration length %" G_GUINT16_FORMAT,
+                      mpegh3da_config_length);
                   goto corrupt_file;
                 }
 
                 GST_DEBUG_OBJECT (qtdemux, "reading mpegh3da config data with %"
-                    G_GUINT16_FORMAT " byte(s) and adding it to caps as codec_data",
+                    G_GUINT16_FORMAT
+                    " byte(s) and adding it to caps as codec_data",
                     mpegh3da_config_length);
-                GstBuffer *mpegh3da_config_data = gst_buffer_new_and_alloc (mpegh3da_config_length);
-                gst_buffer_fill (mpegh3da_config_data, 0, data + 8 + 5, mpegh3da_config_length);
+                GstBuffer *mpegh3da_config_data =
+                    gst_buffer_new_and_alloc (mpegh3da_config_length);
+                gst_buffer_fill (mpegh3da_config_data, 0, data + 8 + 5,
+                    mpegh3da_config_length);
                 gst_caps_set_simple (entry->caps, "codec_data", GST_TYPE_BUFFER,
                     mpegh3da_config_data, NULL);
                 gst_buffer_unref (mpegh3da_config_data);
@@ -16933,7 +16949,7 @@ qtdemux_parse_trak (GstQTDemux * qtdemux, GNode * trak, guint32 * mvhd_matrix)
             } else {
               if (fourcc == FOURCC_mha1) {
                 GST_ERROR_OBJECT (qtdemux, "mha1 sample entry does not contain"
-                      " mhaC configuration box");
+                    " mhaC configuration box");
                 goto corrupt_file;
               }
             }
