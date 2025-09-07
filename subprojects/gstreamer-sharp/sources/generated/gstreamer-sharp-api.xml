@@ -7583,12 +7583,6 @@
           </parameter>
         </parameters>
       </method>
-      <method name="SetParentRefcount" cname="gst_caps_features_set_parent_refcount" version="1.2">
-        <return-type type="gboolean" />
-        <parameters>
-          <parameter name="refcount" type="gint" />
-        </parameters>
-      </method>
       <method name="ToString" cname="gst_caps_features_to_string" version="1.2">
         <return-type type="gchar*" owned="true" />
         <parameters />
@@ -11121,7 +11115,7 @@
         <return-type type="gboolean" />
         <parameters>
           <parameter name="fieldname" type="const-gchar*" />
-          <parameter name="caps" type="GstCaps**" owned="true" pass_as="out">
+          <parameter name="caps" type="GstCaps**" pass_as="out">
             <warning>missing glib:type-name</warning>
           </parameter>
         </parameters>
@@ -11504,12 +11498,6 @@
         <return-type type="void" />
         <parameters>
           <parameter name="name" type="const-gchar*" />
-        </parameters>
-      </method>
-      <method name="SetParentRefcount" cname="gst_structure_set_parent_refcount">
-        <return-type type="gboolean" />
-        <parameters>
-          <parameter name="refcount" type="gint" />
         </parameters>
       </method>
       <method name="SetValue" cname="gst_structure_set_value">
