@@ -13669,8 +13669,8 @@
       <method name="UtilSimplifyFraction" cname="gst_util_simplify_fraction" shared="true" version="1.24">
         <return-type type="void"/>
         <parameters>
-          <parameter name="numerator" type="gint"/>
-          <parameter name="denominator" type="gint"/>
+          <parameter name="numerator" type="gint*" owned="true" pass_as="ref"/>
+          <parameter name="denominator" type="gint*" owned="true" pass_as="ref"/>
           <parameter name="n_terms" type="guint"/>
           <parameter name="threshold" type="guint"/>
         </parameters>
