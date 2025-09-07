@@ -1417,6 +1417,7 @@ namespace Gst {
 		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
 		static extern IntPtr gst_element_state_change_return_get_name(int state_ret);
 
+		[Obsolete]
 		public static string StateChangeReturnGetName(Gst.StateChangeReturn state_ret) {
 			IntPtr raw_ret = gst_element_state_change_return_get_name((int) state_ret);
 			string ret = GLib.Marshaller.Utf8PtrToString (raw_ret);
@@ -1426,6 +1427,7 @@ namespace Gst {
 		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
 		static extern IntPtr gst_element_state_get_name(int state);
 
+		[Obsolete]
 		public static string StateGetName(Gst.State state) {
 			IntPtr raw_ret = gst_element_state_get_name((int) state);
 			string ret = GLib.Marshaller.Utf8PtrToString (raw_ret);

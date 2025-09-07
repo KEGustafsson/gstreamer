@@ -3510,13 +3510,13 @@
           <parameter name="type" type="GType"/>
         </parameters>
       </method>
-      <method name="StateChangeReturnGetName" cname="gst_element_state_change_return_get_name" shared="true">
+      <method name="StateChangeReturnGetName" cname="gst_element_state_change_return_get_name" shared="true" deprecated="true" deprecated-version="1.28">
         <return-type type="const-gchar*"/>
         <parameters>
           <parameter name="state_ret" type="GstStateChangeReturn"/>
         </parameters>
       </method>
-      <method name="StateGetName" cname="gst_element_state_get_name" shared="true">
+      <method name="StateGetName" cname="gst_element_state_get_name" shared="true" deprecated="true" deprecated-version="1.28">
         <return-type type="const-gchar*"/>
         <parameters>
           <parameter name="state" type="GstState"/>
@@ -13205,6 +13205,18 @@
         <return-type type="const-gchar*"/>
         <parameters>
           <parameter name="transition" type="GstStateChange"/>
+        </parameters>
+      </method>
+      <method name="StateChangeReturnGetName" cname="gst_state_change_return_get_name" shared="true" version="1.28">
+        <return-type type="const-gchar*"/>
+        <parameters>
+          <parameter name="state_ret" type="GstStateChangeReturn"/>
+        </parameters>
+      </method>
+      <method name="StateGetName" cname="gst_state_get_name" shared="true" version="1.28">
+        <return-type type="const-gchar*"/>
+        <parameters>
+          <parameter name="state" type="GstState"/>
         </parameters>
       </method>
       <method name="StaticCapsGetType" cname="gst_static_caps_get_type" shared="true">

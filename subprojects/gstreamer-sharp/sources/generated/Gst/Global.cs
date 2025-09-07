@@ -548,6 +548,24 @@ namespace Gst {
 		}
 
 		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
+		static extern IntPtr gst_state_change_return_get_name(int state_ret);
+
+		public static string StateChangeReturnGetName(Gst.StateChangeReturn state_ret) {
+			IntPtr raw_ret = gst_state_change_return_get_name((int) state_ret);
+			string ret = GLib.Marshaller.Utf8PtrToString (raw_ret);
+			return ret;
+		}
+
+		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
+		static extern IntPtr gst_state_get_name(int state);
+
+		public static string StateGetName(Gst.State state) {
+			IntPtr raw_ret = gst_state_get_name((int) state);
+			string ret = GLib.Marshaller.Utf8PtrToString (raw_ret);
+			return ret;
+		}
+
+		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
 		static extern IntPtr gst_static_caps_get_type();
 
 		public static GLib.GType StaticCapsGetType() {
