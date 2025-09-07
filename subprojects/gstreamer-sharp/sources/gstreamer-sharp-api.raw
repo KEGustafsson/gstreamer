@@ -9590,8 +9590,8 @@
           <parameter name="buffer" type="GstBuffer*">
             <warning>missing glib:type-name</warning>
           </parameter>
-          <parameter name="data" type="guint8"/>
-          <parameter name="size" type="gsize"/>
+          <parameter name="data" type="const guint8*" array="true" array_length_param_index="2" element_type="guint8"/>
+          <parameter name="size" type="gsize" array_index="1"/>
           <parameter name="consumed" type="guint32*" owned="true" pass_as="out"/>
         </parameters>
       </method>
@@ -12990,8 +12990,8 @@
           <parameter name="buffer" type="GstBuffer*">
             <warning>missing glib:type-name</warning>
           </parameter>
-          <parameter name="data" type="guint8"/>
-          <parameter name="size" type="gsize"/>
+          <parameter name="data" type="const guint8*" array="true" array_length_param_index="2" element_type="guint8"/>
+          <parameter name="size" type="gsize" array_index="1"/>
           <parameter name="consumed" type="guint32*" owned="true" pass_as="out"/>
         </parameters>
       </method>
