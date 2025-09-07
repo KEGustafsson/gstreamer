@@ -12874,15 +12874,15 @@
       <method name="Init" cname="gst_init" shared="true">
         <return-type type="void" array_index="1"/>
         <parameters>
-          <parameter allow-none="1" name="argc" type="gint*" owned="true" pass_as="ref" array_index="1"/>
-          <parameter allow-none="1" name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*"/>
+          <parameter name="argc" type="gint*" owned="true" pass_as="ref" array_index="1"/>
+          <parameter name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*"/>
         </parameters>
       </method>
       <method name="InitCheck" cname="gst_init_check" shared="true">
         <return-type type="gboolean" array_index="1"/>
         <parameters throws="1">
-          <parameter allow-none="1" name="argc" type="gint*" owned="true" pass_as="ref" array_index="1"/>
-          <parameter allow-none="1" name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*"/>
+          <parameter name="argc" type="gint*" owned="true" pass_as="ref" array_index="1"/>
+          <parameter name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*"/>
           <parameter name="error" type="GError**"/>
         </parameters>
       </method>
