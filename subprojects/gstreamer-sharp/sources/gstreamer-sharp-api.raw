@@ -26189,7 +26189,7 @@
         <parameters/>
       </method>
       <method name="GetUrl" cname="gst_rtsp_connection_get_url">
-        <return-type type="GstRTSPUrl*" owned="true">
+        <return-type type="GstRTSPUrl*">
           <warning>missing glib:type-name</warning>
         </return-type>
         <parameters/>
