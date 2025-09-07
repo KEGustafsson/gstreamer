@@ -4345,6 +4345,29 @@
         <return-type type="GType" />
       </method>
     </struct>
+    <object name="MetaFactory" cname="GstMetaFactory" opaque="false" hidden="false" parent="GstPluginFeature" version="1.28">
+      <class_struct cname="GstMetaFactoryClass" />
+      <method name="GetType" cname="gst_meta_factory_get_type" shared="true">
+        <return-type type="GType" />
+      </method>
+      <method name="Load" cname="gst_meta_factory_load" shared="true" version="1.28">
+        <return-type type="GstMetaInfo*">
+          <warning>missing glib:type-name</warning>
+        </return-type>
+        <parameters>
+          <parameter name="factoryname" type="const-gchar*" />
+        </parameters>
+      </method>
+      <method name="Register" cname="gst_meta_factory_register" shared="true" version="1.28">
+        <return-type type="gboolean" />
+        <parameters>
+          <parameter name="plugin" type="GstPlugin*" />
+          <parameter name="meta_info" type="GstMetaInfo*">
+            <warning>missing glib:type-name</warning>
+          </parameter>
+        </parameters>
+      </method>
+    </object>
     <object name="Object" cname="GstObject" defaultconstructoraccess="protected" opaque="false" hidden="false" parent="GInitiallyUnowned">
       <class_struct cname="GstObjectClass">
         <field cname="parent_class" access="public" writeable="false" readable="true" is_callback="false" name="ParentClass" type="GInitiallyUnownedClass">
@@ -9488,7 +9511,7 @@
       </method>
     </boxed>
     <struct name="Meta" cname="GstMeta" opaque="false" hidden="false">
-      <field cname="flags" access="public" writeable="true" readable="true" is_callback="false" name="Flags" type="GstMetaFlags" />
+      <field cname="flags" access="public" writeable="true" readable="true" is_callback="false" name="Flags" type="GstMetaFlags" array_index="1" />
       <field cname="info" access="public" writeable="true" readable="true" is_callback="false" name="Info" type="GstMetaInfo*">
         <warning>missing glib:type-name</warning>
       </field>

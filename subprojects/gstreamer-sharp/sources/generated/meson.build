@@ -785,6 +785,7 @@ generated_sources = [
     'Gst/MetaClearFunction.cs',
     'Gst/MetaFlags.cs',
     'Gst/MetaFreeFunction.cs',
+    'Gst/MetaFactory.cs',
     'Gst/MetaDeserializeFunction.cs',
     'Gst/MetaInfo.cs',
     'Gst/MetaInitFunction.cs',
