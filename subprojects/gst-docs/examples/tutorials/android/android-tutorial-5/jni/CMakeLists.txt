@@ -29,7 +29,7 @@ set(GSTREAMER_PLUGINS         playback autodetect opensles opengl
 set(G_IO_MODULES openssl)
 find_library(ANDROID_LIB android REQUIRED)
 find_library(LOG_LIB log REQUIRED)
-find_package(GStreamerMobile COMPONENTS api_video ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
+find_package(GStreamerMobile COMPONENTS gstreamer-video-1.0 ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
 
 add_library(tutorial-5 SHARED tutorial-5.c)
 target_link_libraries(tutorial-5

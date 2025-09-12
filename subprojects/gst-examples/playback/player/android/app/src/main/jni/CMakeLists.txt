@@ -29,7 +29,7 @@ set(GStreamer_EXTRA_DEPS glib-2.0)
 find_library(ANDROID_LIB android REQUIRED)
 find_library(LOG_LIB log REQUIRED)
 
-find_package(GStreamerMobile COMPONENTS api_play api_player api_video ${GSTREAMER_PLUGINS} fonts REQUIRED)
+find_package(GStreamerMobile COMPONENTS gstreamer-play-1.0 gstreamer-player-1.0 gstreamer-video-1.0 ${GSTREAMER_PLUGINS} fonts REQUIRED)
 
 add_library(gstplayer SHARED player.c)
 target_link_libraries(gstplayer

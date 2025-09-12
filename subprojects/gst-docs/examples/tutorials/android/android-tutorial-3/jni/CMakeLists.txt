@@ -27,7 +27,7 @@ set(GSTREAMER_PLUGINS         videotestsrc effectv videoconvertscale autodetect 
 set(GStreamer_EXTRA_DEPS gobject-2.0)
 find_library(ANDROID_LIB android REQUIRED)
 find_library(LOG_LIB log REQUIRED)
-find_package(GStreamerMobile COMPONENTS api_video fonts ${GSTREAMER_PLUGINS} REQUIRED)
+find_package(GStreamerMobile COMPONENTS gstreamer-video-1.0 fonts ${GSTREAMER_PLUGINS} REQUIRED)
 
 add_library(tutorial-3 SHARED tutorial-3.c)
 target_link_libraries(tutorial-3

@@ -33,7 +33,7 @@ set(G_IO_MODULES openssl)
 find_library(ANDROID_LIB android REQUIRED)
 find_library(LOG_LIB log REQUIRED)
 set(GStreamer_Mobile_SYMBOLS json_ soup_ _SOUP_)
-find_package(GStreamerMobile COMPONENTS api_webrtc api_sdp api_video ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
+find_package(GStreamerMobile COMPONENTS gstreamer-webrtc-1.0 gstreamer-sdp-1.0 gstreamer-video-1.0 ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
 
 add_library(gstwebrtc SHARED webrtc.c)
 target_link_libraries(gstwebrtc
