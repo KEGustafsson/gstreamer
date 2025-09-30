@@ -29,6 +29,16 @@
 
 #define HTTP_PROXY_PORT_DEFAULT 3128
 
+typedef struct
+{
+  gint ref_count;               /* atomic owner count */
+
+  GMutex mutex;                 /* Mutex for guarding count */
+  GCond cond;                   /* Condition for signaling that all resolves have finished */
+  guint count;
+  gboolean cancelled;
+} OutstandingResolves;
+
 /* XXX:
  *
  * - are locally generated remote candidates meant to be readded to libnice?
@@ -74,6 +84,9 @@ struct _GstWebRTCNicePrivate
 
   gchar *remote_ufrag;
   gchar *remote_pwd;
+
+  GCancellable *resolve_cancellable;
+  OutstandingResolves *outstanding_resolves;    /* keeps track of uncompleted resolve tasks */
 };
 
 #define gst_webrtc_nice_parent_class parent_class
@@ -81,6 +94,58 @@ G_DEFINE_TYPE_WITH_CODE (GstWebRTCNice, gst_webrtc_nice,
     GST_TYPE_WEBRTC_ICE, G_ADD_PRIVATE (GstWebRTCNice)
     GST_DEBUG_CATEGORY_INIT (gst_webrtc_nice_debug, "webrtcnice", 0,
         "webrtcnice"););
+
+static OutstandingResolves *
+outstanding_resolves_ref (OutstandingResolves * r)
+{
+  g_atomic_int_add (&r->ref_count, 1);
+  return r;
+}
+
+static void
+outstanding_resolves_unref (OutstandingResolves * r)
+{
+  if (!g_atomic_int_dec_and_test (&r->ref_count))
+    return;
+
+  g_cond_clear (&r->cond);
+  g_mutex_clear (&r->mutex);
+  g_free (r);
+}
+
+static void
+outstanding_resolves_dec (OutstandingResolves * r)
+{
+  g_mutex_lock (&r->mutex);
+  r->count--;
+  if (r->count == 0)
+    g_cond_signal (&r->cond);
+  g_mutex_unlock (&r->mutex);
+}
+
+static gboolean
+outstanding_resolves_try_inc (OutstandingResolves * r)
+{
+  gboolean ret = FALSE;
+  g_mutex_lock (&r->mutex);
+  if (!r->cancelled) {
+    r->count++;
+    ret = TRUE;
+  }
+  g_mutex_unlock (&r->mutex);
+
+  return ret;
+}
+
+static void
+outstanding_resolves_wait (OutstandingResolves * r)
+{
+  g_mutex_lock (&r->mutex);
+  r->cancelled = TRUE;
+  while (r->count != 0)
+    g_cond_wait (&r->cond, &r->mutex);
+  g_mutex_unlock (&r->mutex);
+}
 
 static gboolean
 _unlock_pc_thread (GMutex * lock)
@@ -288,6 +353,7 @@ struct resolve_host_data
   GstResolvedCallback resolved_callback;
   gpointer user_data;
   GDestroyNotify notify;
+  OutstandingResolves *outstanding_resolves;
 };
 
 static struct resolve_host_data *
@@ -334,6 +400,9 @@ on_resolve_host (GResolver * resolver, GAsyncResult * res, gpointer user_data)
   GError *error = NULL;
   GList *addresses;
 
+  outstanding_resolves_dec (rh->outstanding_resolves);
+  outstanding_resolves_unref (rh->outstanding_resolves);
+
   if (!nice) {
     error = g_error_new_literal (G_IO_ERROR, G_IO_ERROR_CANCELLED, "Cancelled");
     rh->resolved_callback (NULL, NULL, error, rh->user_data);
@@ -370,15 +439,18 @@ resolve_host_main_cb (gpointer user_data)
   struct resolve_host_data *rh = user_data;
   GstWebRTCNice *nice = g_weak_ref_get (&rh->nice_weak);
 
-  if (nice) {
+  if (nice && outstanding_resolves_try_inc (rh->outstanding_resolves)) {
     /* no need to error anymore if the main context disappears and this task is
      * not run */
     rh->main_context_handled = TRUE;
 
     GST_DEBUG_OBJECT (nice, "Resolving host %s", rh->host);
-    g_resolver_lookup_by_name_async (resolver, rh->host, NULL,
-        (GAsyncReadyCallback) on_resolve_host, resolve_host_data_ref (rh));
+    g_resolver_lookup_by_name_async (resolver, rh->host,
+        nice->priv->resolve_cancellable, (GAsyncReadyCallback) on_resolve_host,
+        resolve_host_data_ref (rh));
     gst_object_unref (nice);
+  } else {
+    outstanding_resolves_unref (rh->outstanding_resolves);
   }
 
   return G_SOURCE_REMOVE;
@@ -419,6 +491,8 @@ resolve_host_async (GstWebRTCNice * nice, const gchar * host,
   rh->resolved_callback = resolved_callback;
   rh->user_data = user_data;
   rh->notify = notify;
+  rh->outstanding_resolves =
+      outstanding_resolves_ref (nice->priv->outstanding_resolves);
 
   GST_TRACE_OBJECT (nice, "invoking main context for resolving host %s "
       "with data %p", host, rh);
@@ -1711,7 +1785,13 @@ gst_webrtc_nice_finalize (GObject * object)
 
   g_signal_handlers_disconnect_by_data (ice->priv->nice_agent, ice);
 
+  g_cancellable_cancel (ice->priv->resolve_cancellable);
+  outstanding_resolves_wait (ice->priv->outstanding_resolves);
+
   _stop_thread (ice);
+
+  g_clear_object (&ice->priv->resolve_cancellable);
+  outstanding_resolves_unref (ice->priv->outstanding_resolves);
 
   if (ice->priv->on_candidate_notify)
     ice->priv->on_candidate_notify (ice->priv->on_candidate_data);
@@ -1845,6 +1925,12 @@ gst_webrtc_nice_init (GstWebRTCNice * ice)
       g_array_new (FALSE, TRUE, sizeof (struct NiceStreamItem));
   g_array_set_clear_func (ice->priv->nice_stream_map,
       (GDestroyNotify) _clear_ice_stream);
+
+  ice->priv->resolve_cancellable = g_cancellable_new ();
+  ice->priv->outstanding_resolves = g_new0 (OutstandingResolves, 1);
+  ice->priv->outstanding_resolves->ref_count = 1;
+  g_mutex_init (&ice->priv->outstanding_resolves->mutex);
+  g_cond_init (&ice->priv->outstanding_resolves->cond);
 }
 
 GstWebRTCNice *
