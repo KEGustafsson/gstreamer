@@ -53,7 +53,8 @@
  * |[
  * gst-launch-1.0 -m filesrc location=test1.yuv ! rawvideoparse ! video/x-raw,fromat=I420 ! v.sink_0 vmaf name=v frame-message=true log-filename=scores%05d.json psnr=true ssim=true ms-ssim=true   filesrc location=test2.yuv ! rawvideoparse ! video/x-raw,fromat=I420 ! v.sink_1  v.src ! videoconvert ! autovideosink 
  * ]| This pipeline will output messages to the console for each set of compared frames.
- *
+ * 
+ * Since: 1.28
  */
 
 #ifdef HAVE_CONFIG_H
