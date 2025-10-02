@@ -843,7 +843,7 @@ gst_dash_sink_generate_mpd_content (GstDashSink * sink,
       const guint bitrate =
           (guint) (((gdouble) stream->bytes_count * 8.0) / diff_seconds);
       GST_DEBUG_OBJECT (sink,
-          "Stream(%p) bitrate calculation: segment duration=%.3fs stream bytes received=%u resulting bitrate in bps=%u",
+          "Stream(%p) bitrate calculation: segment duration=%.3fs stream bytes received=%lu resulting bitrate in bps=%u",
           (void *) stream, diff_seconds, stream->bytes_count, bitrate);
       gst_mpd_client_set_representation_node (sink->mpd_client,
           sink->current_period_id, stream->adaptation_set_id,
