@@ -1,3 +1,14 @@
+python = import('python').find_installation()
+
+# Test GStreamer development environment scripts for various shells
+gstenv_test_env = environment()
+gstenv_test_env.set('MESON_BUILD_ROOT', meson.project_build_root())
+test('devenv-scripts', python,
+     args: [meson.current_source_dir() / 'test_devenv_scripts.py'],
+     env: gstenv_test_env,
+     timeout: 60)
+
+
 gst_python = subproject('gst-python', required: false)
 gir = find_program('g-ir-scanner', required : get_option('introspection'))
 if not gst_python.found() or not gir.found()
@@ -6,7 +17,6 @@ if not gst_python.found() or not gir.found()
 endif
 
 root_rel = '../..'
-python = import('python').find_installation()
 
 if run_command(python, '-c', 'import gi', check: false).returncode() != 0
     message('PyGObject not found, not running PyGObject tests')

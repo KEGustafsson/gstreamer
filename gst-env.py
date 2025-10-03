@@ -4,13 +4,13 @@ import argparse
 import glob
 import json
 import os
+import pathlib
 import platform
 import re
 import shlex
 import shutil
 import subprocess
 import tempfile
-import pathlib
 import signal
 from functools import lru_cache
 from pathlib import PurePath, Path
@@ -54,6 +54,7 @@ BASH_COMPLETION_PATHS += [SCRIPTDIR + '/subprojects/gst-devtools/validate/data/b
 
 UPDATED_ENV = dict()
 
+
 def str_to_bool(value: Any) -> bool:
     """Return whether the provided string (or any value really) represents true. Otherwise false.
     Just like plugin server stringToBoolean.
@@ -83,7 +84,7 @@ def stringify(o):
 
 def set_env_var(env, var, value, options):
     if options.only_environment:
-       UPDATED_ENV[var] = value
+        UPDATED_ENV[var] = value
 
     env[var] = value
 
@@ -529,6 +530,287 @@ def macos_sip_enabled():
     return 'enabled' in ret.stdout
 
 
+def generate_gstenv_script(output_path, gst_version):
+    """Generate sourceable GStreamer environment scripts for multiple shells similar to Python venv."""
+
+    # Determine shell type from output filename
+    if output_path.endswith(".fish"):
+        shell_type = "fish"
+    elif output_path.endswith(".csh"):
+        shell_type = "csh"
+    elif output_path.endswith(".ps1"):
+        shell_type = "ps1"
+    elif output_path.endswith(".nu"):
+        shell_type = "nu"
+    else:
+        shell_type = "bash"  # Default to bash/zsh
+
+    # Collect environment variable changes
+    env_exports = []
+    for var, value in sorted(UPDATED_ENV.items()):
+        env_exports.append((var, value))
+
+    # Generate shell-specific code
+    if shell_type == "bash":
+        restore_vars_lines = []
+        for var, _ in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            restore_vars_lines.extend(
+                [
+                    f'    if ! [ -z "${{{old_var}+_}}" ] ; then',
+                    f'        if [ "${{{old_var}}}" = "__NOT__SET__" ] ; then',
+                    f"            unset {var}",
+                    "        else",
+                    f'            {var}="${{{old_var}}}"',
+                    f"            export {var}",
+                    "        fi",
+                    f"        unset {old_var}",
+                    "    fi",
+                ]
+            )
+        restore_vars = "\n".join(restore_vars_lines)
+
+        export_vars_lines = []
+        for var, value in env_exports:
+            safe_value = value.replace("'", "'\"'\"'")
+            export_vars_lines.extend(
+                [
+                    f'_OLD_GST_{var}="${{{var}:-__NOT__SET__}}"',
+                    f"export _OLD_GST_{var}",
+                    f"{var}='{safe_value}'",
+                    f"export {var}",
+                ]
+            )
+        export_vars = "\n".join(export_vars_lines)
+        template_path = os.path.join(
+            SCRIPTDIR, "data", "devenv_scripts", "gstenv.template.sh"
+        )
+        replacements = {
+            "restore_vars": restore_vars,
+            "export_vars": export_vars,
+            "gst_version": gst_version,
+        }
+
+    elif shell_type == "fish":
+        restore_vars_lines = []
+        for var, _ in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            restore_vars_lines.extend(
+                [
+                    f'    if test -n "${old_var}"',
+                    f'        if test "${old_var}" = "__NOT__SET__"',
+                    f"            set -e {var}",
+                    "        else",
+                    f'            set -gx {var} "${old_var}"',
+                    "        end",
+                    f"        set -e {old_var}",
+                    "    end",
+                ]
+            )
+        restore_vars = "\n".join(restore_vars_lines)
+
+        export_vars_lines = []
+        for var, value in env_exports:
+            safe_value = value.replace("'", "\\'")
+            old_var = f"_OLD_GST_{var}"
+            export_vars_lines.extend(
+                [
+                    f"if set -q {var}",
+                    f'    set -gx {old_var} "${var}"',
+                    "else",
+                    f'    set -gx {old_var} "__NOT__SET__"',
+                    "end",
+                    f"set -gx {var} '{safe_value}'",
+                ]
+            )
+        export_vars = "\n".join(export_vars_lines)
+        template_path = os.path.join(
+            SCRIPTDIR, "data", "devenv_scripts", "gstenv.fish.template"
+        )
+        replacements = {
+            "restore_vars_fish": restore_vars,
+            "export_vars_fish": export_vars,
+            "gst_version": gst_version,
+        }
+
+    elif shell_type == "csh":
+        restore_vars_lines = []
+        for var, _ in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            restore_vars_lines.append(
+                f'test $?{old_var} != 0 && ( if ( "${{{old_var}}}" == "__NOT__SET__" ) unsetenv {var} ) && ( if ( "${{{old_var}}}" != "__NOT__SET__" ) setenv {var} "${{{old_var}}}" ) && unset {old_var}; '
+            )
+        restore_vars = "".join(restore_vars_lines)
+
+        export_vars_lines = []
+        for var, value in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            export_vars_lines.extend(
+                [
+                    f"if ( $?{var} ) then",
+                    f'    set {old_var}="${{{var}}}"',
+                    "else",
+                    f'    set {old_var}="__NOT__SET__"',
+                    "endif",
+                    f'setenv {var} "{value}"',
+                ]
+            )
+        export_vars = "\n".join(export_vars_lines)
+        template_path = os.path.join(
+            SCRIPTDIR, "data", "devenv_scripts", "gstenv.csh.template"
+        )
+        replacements = {
+            "restore_vars_csh": restore_vars,
+            "export_vars_csh": export_vars,
+            "gst_version": gst_version,
+        }
+
+    elif shell_type == "ps1":
+        restore_vars_lines = []
+        for var, _ in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            restore_vars_lines.extend(
+                [
+                    f"    if (Test-Path env:{old_var}) {{",
+                    f'        if ($env:{old_var} -eq "__NOT__SET__") {{',
+                    f"            Remove-Item env:{var} -ErrorAction SilentlyContinue",
+                    "        } else {",
+                    f"            $env:{var} = $env:{old_var}",
+                    "        }",
+                    f"        Remove-Item env:{old_var} -ErrorAction SilentlyContinue",
+                    "    }",
+                ]
+            )
+        restore_vars = "\n".join(restore_vars_lines)
+
+        export_vars_lines = []
+        for var, value in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            safe_value = value.replace('"', '`"')
+            export_vars_lines.extend(
+                [
+                    f"if (Test-Path env:{var}) {{",
+                    f"    $env:{old_var} = $env:{var}",
+                    "} else {",
+                    f'    $env:{old_var} = "__NOT__SET__"',
+                    "}",
+                    f'$env:{var} = "{safe_value}"',
+                ]
+            )
+        export_vars = "\n".join(export_vars_lines)
+        template_path = os.path.join(
+            SCRIPTDIR, "data", "devenv_scripts", "gstenv.ps1.template"
+        )
+        replacements = {
+            "restore_vars_ps1": restore_vars,
+            "export_vars_ps1": export_vars,
+            "gst_version": gst_version,
+        }
+
+    elif shell_type == "nu":
+        restore_vars_lines = []
+        for var, _ in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            restore_vars_lines.extend(
+                [
+                    f'    if "{old_var}" in $env {{',
+                    f'        if $env.{old_var} == "__NOT__SET__" {{',
+                    f"            hide-env {var}",
+                    "        }} else {{",
+                    f"            $env.{var} = $env.{old_var}",
+                    "        }}",
+                    f"        hide-env {old_var}",
+                    "    }",
+                ]
+            )
+        restore_vars = "\n".join(restore_vars_lines)
+
+        # Build up environment dictionaries to pass to load-env
+        old_vars_merge_lines = []
+        new_vars_dict_entries = []
+
+        for var, value in env_exports:
+            old_var = f"_OLD_GST_{var}"
+            safe_value = value.replace("\\", "\\\\").replace('"', '\\"')
+            # Create conditional merge for old values
+            # Special handling for PATH: convert list to string with os.pathsep
+            if var == "PATH":
+                old_vars_merge_lines.append(
+                    f'    | merge (if "{var}" in $env {{ {{{old_var}: ($env.{var} | str join "{os.pathsep}")}} }} else {{ {{{old_var}: "__NOT__SET__"}} }})'
+                )
+            else:
+                old_vars_merge_lines.append(
+                    f'    | merge (if "{var}" in $env {{ {{{old_var}: $env.{var}}} }} else {{ {{{old_var}: "__NOT__SET__"}} }})'
+                )
+            # Add new value as dictionary entry
+            new_vars_dict_entries.append(f'        {var}: "{safe_value}"')
+
+        old_vars_merge = "\n".join(old_vars_merge_lines)
+        new_vars_dict = "\n".join(new_vars_dict_entries)
+        # Build export_vars with proper escaping for nushell dict syntax
+        export_vars_parts = [
+            "    # Save old GST variables",
+            "    let old_gst_vars = {}",
+            old_vars_merge,
+            "",
+            "    # Set new GST variables",
+            "    let gst_vars = {",
+            new_vars_dict,
+            "    }",
+        ]
+        export_vars = "\n".join(export_vars_parts)
+        template_path = os.path.join(
+            SCRIPTDIR, "data", "devenv_scripts", "gstenv.nu.template"
+        )
+        replacements = {
+            "restore_vars_nu": restore_vars,
+            "export_vars_nu": export_vars,
+            "gst_version": gst_version,
+        }
+    else:
+        raise ValueError(f"Unsupported shell type: {shell_type}")
+
+    # Read and process template
+    with open(template_path, "r") as f:
+        template = f.read()
+
+    script_content = template.format(**replacements)
+
+    # Write the script
+    with open(output_path, "w") as f:
+        f.write(script_content)
+
+    os.chmod(output_path, 0o644)
+
+
+def generate_wrapper_scripts(output_dir):
+    """Generate wrapper scripts for meson and ninja that restore the original environment."""
+
+    # Create bin directory in the output location
+    bin_dir = Path(output_dir) / "bin"
+    os.makedirs(bin_dir, exist_ok=True)
+
+    # Read the Python wrapper template
+    template_path = Path(SCRIPTDIR) / "data" / "devenv_scripts" / "wrapper-template.py"
+    template_mtime = os.path.getmtime(template_path)
+
+    # Copy the wrapper script to execute meson and ninja
+    # outside of the developer environment
+    for cmd in ["meson", "ninja"]:
+        # On Windows, use .py extension so scripts can be executed directly
+        if os.name == "nt":
+            wrapper_path = bin_dir / f"{cmd}.py"
+        else:
+            wrapper_path = bin_dir / cmd
+        try:
+            if wrapper_path.stat().st_mtime > template_mtime:
+                continue
+        except FileNotFoundError:
+            pass
+        shutil.copyfile(template_path, wrapper_path)
+        os.chmod(wrapper_path, 0o755)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="gst-env")
 
@@ -551,6 +833,13 @@ if __name__ == "__main__":
                         action='store_true',
                         default=False,
                         help="Do not start a shell, only print required environment.")
+    parser.add_argument("--generate-env-scripts",
+                        action='store_true',
+                        default=False,
+                        help="Generate activation scripts for all shell types.")
+    parser.add_argument("--depfile",
+                        default=None,
+                        help="Write dependency file in Makefile format for build system.")
     options, args = parser.parse_known_args()
 
     if not os.path.exists(options.builddir):
@@ -564,7 +853,7 @@ if __name__ == "__main__":
               options.srcdir)
         exit(1)
 
-    # The following incantation will retrieve the current branch name.
+    # Get GStreamer version from meson introspection data
     try:
         gst_version = git("rev-parse", "--symbolic-full-name", "--abbrev-ref", "HEAD",
                           repository_path=options.srcdir).strip('\n')
@@ -573,6 +862,76 @@ if __name__ == "__main__":
 
     if options.wine:
         gst_version += '-' + os.path.basename(options.wine)
+
+    # Handle --generate-env-scripts option (all shells)
+    if options.generate_env_scripts:
+        # Ensure that UPDATED_ENV is populated
+        options.only_environment = True
+        assert UPDATED_ENV == {}
+        get_subprocess_env(options, gst_version)
+
+        # Create gstvenv subdirectory for wrappers
+        gstvenv_dir = Path(options.builddir) / "gstvenv"
+        os.makedirs(gstvenv_dir, exist_ok=True)
+
+        # Add wrapper scripts bin directory to PATH
+        wrapper_bin_dir = gstvenv_dir / "bin"
+        if "PATH" in UPDATED_ENV:
+            UPDATED_ENV["PATH"] = f"{wrapper_bin_dir}{os.pathsep}{UPDATED_ENV['PATH']}"
+        else:
+            UPDATED_ENV["PATH"] = f"{wrapper_bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+
+        # Generate wrapper scripts for meson and ninja in gstvenv/bin
+        generate_wrapper_scripts(gstvenv_dir)
+
+        # Map shell type to script name
+        shell_to_script = {
+            'bash': 'gstenv',
+            'fish': 'gstenv.fish',
+            'csh': 'gstenv.csh',
+            'powershell': 'gstenv.ps1',
+            'nushell': 'gstenv.nu',
+        }
+
+        # Collect all template files for depfile
+        template_dir = Path(SCRIPTDIR) / "data" / "devenv_scripts"
+        template_files = [
+            template_dir / "gstenv.template.sh",
+            template_dir / "gstenv.fish.template",
+            template_dir / "gstenv.csh.template",
+            template_dir / "gstenv.ps1.template",
+            template_dir / "gstenv.nu.template",
+        ]
+
+        # Generate all gstenv scripts in builddir root
+        output_scripts = []
+        for shell_type, script_name in shell_to_script.items():
+            script_path = os.path.join(options.builddir, script_name)
+            generate_gstenv_script(script_path, gst_version)
+            output_scripts.append(Path(options.builddir) / script_name)
+
+        # Write depfile if requested
+        if options.depfile:
+            # Write depfile in Makefile format
+            # Format: outputs: dependencies
+            with open(options.depfile, 'w') as f:
+                deps = [str(Path(SCRIPTDIR) / "gst-env.py")] + [str(tf) for tf in template_files]
+
+                # Add meson intro files as dependencies
+                meson_info = Path(options.builddir) / "meson-info"
+                intro_files = [
+                    meson_info / "intro-buildoptions.json",
+                    meson_info / "intro-targets.json",
+                    meson_info / "intro-installed.json",
+                ]
+                for intro_file in intro_files:
+                    deps.append(str(intro_file))
+
+                # List all scripts as targets
+                targets = ' '.join(str(s) for s in output_scripts)
+                f.write(f"{targets}: {' '.join(deps)}\n")
+
+        exit(0)
 
     env = get_subprocess_env(options, gst_version)
     if os.name == 'nt':

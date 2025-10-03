@@ -1,0 +1,49 @@
+# This file must be used using `source gstenv.fish` *within a running fish session*.
+# Do not run it directly.
+
+function gstenvexit -d 'Exit GStreamer development environment and return to the normal environment.'
+    # reset old environment variables
+{restore_vars_fish}
+
+    # Restore old fish prompt
+    if test -n "$_OLD_GST_FISH_PROMPT_OVERRIDE"
+       and functions -q _old_gst_fish_prompt
+        # Set an empty local `$fish_function_path` to allow the removal of `fish_prompt` using `functions -e`.
+        set -l fish_function_path
+
+        # Erase GStreamer's `fish_prompt` and restore the original.
+        functions -e fish_prompt
+        functions -c _old_gst_fish_prompt fish_prompt
+        functions -e _old_gst_fish_prompt
+        set -e _OLD_GST_FISH_PROMPT_OVERRIDE
+    end
+
+    set -e GST_ENV_ACTIVE
+
+    if test "$argv[1]" != 'nondestructive'
+        # Self-destruct!
+        functions -e gstenvexit
+    end
+end
+
+# Unset irrelevant variables.
+gstenvexit nondestructive
+# Set environment variables
+{export_vars_fish}
+
+# Set prompt
+set -gx GST_ENV_ACTIVE "{gst_version}"
+
+# Update prompt to show we are in GStreamer environment
+if test -z "$GST_ENV_DISABLE_PROMPT"
+    # Copy the current `fish_prompt` function as `_old_gst_fish_prompt`.
+    functions -c fish_prompt _old_gst_fish_prompt
+
+    function fish_prompt
+        # Output the GStreamer version prefix, then call the old prompt
+        printf '[gst-{gst_version}] '
+        _old_gst_fish_prompt
+    end
+
+    set -gx _OLD_GST_FISH_PROMPT_OVERRIDE "1"
+end
