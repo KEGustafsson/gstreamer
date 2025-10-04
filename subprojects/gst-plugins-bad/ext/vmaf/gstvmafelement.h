@@ -22,11 +22,13 @@
 #ifndef __GST_VMAFELEMENT_H__
 #define __GST_VMAFELEMENT_H__
 
-#include <libvmaf.h>
 #include <gst/gst.h>
 #include <gst/video/video.h>
 #include <gst/video/gstvideoaggregator.h>
+
 #include "gstvmafenums.h"
+
+#include <libvmaf.h>
 
 G_BEGIN_DECLS
 #define GST_TYPE_VMAF (gst_vmaf_get_type())

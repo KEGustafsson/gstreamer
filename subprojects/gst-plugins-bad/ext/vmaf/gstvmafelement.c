@@ -54,19 +54,23 @@
  * gst-launch-1.0 -m filesrc location=test1.yuv ! rawvideoparse ! video/x-raw,fromat=I420 ! v.sink_0 vmaf name=v frame-message=true log-filename=scores%05d.json psnr=true ssim=true ms-ssim=true   filesrc location=test2.yuv ! rawvideoparse ! video/x-raw,fromat=I420 ! v.sink_1  v.src ! videoconvert ! autovideosink 
  * ]| This pipeline will output messages to the console for each set of compared frames.
  * 
- * Since: 1.28
  */
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
 
-#include <stdio.h>
-#include <libvmaf.h>
-#include <locale.h>
-#include "gstvmafelements.h"
+#include <gst/gst.h>
+#include <gst/video/video.h>
+#include <gst/video/gstvideofilter.h>
+
+#include "gstvmafelement.h"
 #include "gstvmafconvert.h"
 #include "gstvmafenums.h"
+
+#include <stdio.h>
+#include <locale.h>
+#include <libvmaf.h>
 
 GST_DEBUG_CATEGORY_STATIC (gst_vmaf_debug);
 #define GST_CAT_DEFAULT gst_vmaf_debug
@@ -127,6 +131,8 @@ gst_vmaf_pool_method_get_type (void)
   return (GType) id;
 }
 
+#define GST_VMAF_POOL_METHOD_TYPE (gst_vmaf_pool_method_get_type())
+
 static void
 gst_vmaf_set_pool_method (GstVmaf * self, gint pool_method)
 {
@@ -161,12 +167,14 @@ gst_vmaf_log_format_get_type (void)
   static gsize id = 0;
 
   if (g_once_init_enter (&id)) {
-    GType _id = g_enum_register_static ("GstVmafLogFormats", types);
+    GType _id = g_enum_register_static ("GstVmafLogFormat", types);
     g_once_init_leave (&id, _id);
   }
 
   return (GType) id;
 }
+
+#define GST_VMAF_LOG_FORMAT_TYPE (gst_vmaf_log_format_get_type())
 
 static void
 gst_vmaf_set_log_format (GstVmaf * self, gint log_fmt)
@@ -1381,4 +1389,7 @@ gst_vmaf_class_init (GstVmafClass * klass)
   gst_vmaf_signals[SIGNAL_SCORE] =
       g_signal_new ("score", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
       0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_DOUBLE);
+
+  gst_type_mark_as_plugin_api (GST_VMAF_LOG_FORMAT_TYPE, 0);
+  gst_type_mark_as_plugin_api (GST_VMAF_POOL_METHOD_TYPE, 0);
 }

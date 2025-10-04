@@ -254799,7 +254799,7 @@
                         "default": "none (0)",
                         "mutable": "null",
                         "readable": true,
-                        "type": "GstVmafLogFormats",
+                        "type": "GstVmafLogFormat",
                         "writable": true
                     },
                     "model-filename": {
@@ -254932,7 +254932,58 @@
         },
         "filename": "gstvmaf",
         "license": "LGPL",
-        "other-types": {},
+        "other-types": {
+            "GstVmafLogFormat": {
+                "kind": "enum",
+                "values": [
+                    {
+                        "desc": "Comma Separated File (csv)",
+                        "name": "csv",
+                        "value": "1"
+                    },
+                    {
+                        "desc": "JSON",
+                        "name": "json",
+                        "value": "3"
+                    },
+                    {
+                        "desc": "XML",
+                        "name": "xml",
+                        "value": "2"
+                    },
+                    {
+                        "desc": "None",
+                        "name": "none",
+                        "value": "0"
+                    }
+                ]
+            },
+            "GstVmafPoolMethod": {
+                "kind": "enum",
+                "values": [
+                    {
+                        "desc": "Minimum value",
+                        "name": "min",
+                        "value": "1"
+                    },
+                    {
+                        "desc": "Maximum value",
+                        "name": "max",
+                        "value": "2"
+                    },
+                    {
+                        "desc": "Arithmetic mean",
+                        "name": "mean",
+                        "value": "3"
+                    },
+                    {
+                        "desc": "Harmonic mean",
+                        "name": "harmonic_mean",
+                        "value": "4"
+                    }
+                ]
+            }
+        },
         "package": "GStreamer Bad Plug-ins",
         "source": "gst-plugins-bad",
         "tracers": {},

@@ -1,6 +1,8 @@
 /* VMAF plugin
  * Copyright (C) 2021 Hudl
  *   @author: Casey Bateman <Casey.Bateman@hudl.com>
+ * Copyright (C) 2025 Fluendo S.A. <contact@fluendo.com>
+ *   Authors: Diego Nieto <dnieto@fluendo.com>
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Library General Public
@@ -17,11 +19,20 @@
  * Free Software Foundation, Inc., 51 Franklin St, Fifth Floor,
  * Boston, MA 02110-1301, USA.
  */
+
+ /**
+ * SECTION:plugin-vmaf
+ *
+ * Provides Video Multi-Method Assessment Fusion quality metrics.
+ *
+ * Since: 1.28
+ */
+
 #ifdef HAVE_CONFIG_H
 #include <config.h>
 #endif
 
-#include "gstvmafelements.h"
+#include "gstvmafelement.h"
 
 static gboolean
 plugin_init (GstPlugin * plugin)
