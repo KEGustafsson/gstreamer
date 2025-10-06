@@ -509,6 +509,15 @@ def get_windows_shell():
     return result.decode().strip()
 
 
+def macos_sip_enabled():
+    if platform.system() != 'Darwin':
+        return False
+    ret = subprocess.run(["csrutil", "status"], text=True, capture_output=True)
+    if not ret.stdout:
+        return True
+    return 'enabled' in ret.stdout
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="gst-env")
 
@@ -572,6 +581,7 @@ if __name__ == "__main__":
             else:
                 new_args += ['/c', 'start', '/b', '/wait'] + args
             args = new_args
+    prompt_export = None
     if not args:
         if os.name != 'nt':
             args = [os.environ.get("SHELL", os.path.realpath("/bin/sh"))]
@@ -601,7 +611,7 @@ if __name__ == "__main__":
             # Ignore SIGINT while using fish as the shell to make it behave
             # like other shells such as bash and zsh.
             # See: https://gitlab.freedesktop.org/gstreamer/gst-build/issues/18
-            signal.signal(signal.SIGINT, lambda x, y: True)
+            signal.signal(signal.SIGINT, lambda _, __: True)
             # Set the prompt
             args.append('--init-command')
             prompt_cmd = '''functions --copy fish_prompt original_fish_prompt
@@ -633,6 +643,9 @@ if __name__ == "__main__":
                 print("Ignoring SIGINT when running on the CI,"
                       " as we get spurious sigint in there for some reason.")
                 signal.signal(signal.SIGINT, signal.SIG_IGN)
+            if macos_sip_enabled():
+                print('macOS System Integrity Protection is enabled: DYLD_LIBRARY_PATH cannot be set in the subshell')
+                print('To fix that, use `./gst-env.py --only-environment > gst.env && source gst.env`')
             exit(subprocess.call(args, close_fds=False, env=env))
 
     except subprocess.CalledProcessError as e:

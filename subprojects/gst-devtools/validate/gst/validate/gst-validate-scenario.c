@@ -2207,6 +2207,7 @@ select_stream_data_free (SelectStreamData * d)
 {
   gst_validate_action_unref (d->action);
   g_list_free_full (d->wanted_streams, g_free);
+  g_rec_mutex_clear (&d->m);
 }
 
 static void
@@ -2311,7 +2312,7 @@ done:
   if (selected_streams && d->message_sid &&
       d->wanted_n_calls >= 1 && d->n_calls == d->wanted_n_calls) {
     /* Consider action done once we get the STREAM_SELECTED signal */
-    gst_validate_action_set_done (gst_validate_action_ref (d->action));
+    gst_validate_action_set_done (d->action);
     gst_bus_disable_sync_message_emission (bus);
     g_signal_handler_disconnect (bus, d->message_sid);
     d->message_sid = 0;
@@ -2347,7 +2348,7 @@ stream_selection_scenario_stopping_cb (GstValidateScenario * scenario,
         d->wanted_n_calls, d->n_calls);
   }
 
-  gst_validate_action_set_done (gst_validate_action_ref (d->action));
+  gst_validate_action_set_done (d->action);
 
   if (bus && d->message_sid) {
     gst_bus_disable_sync_message_emission (bus);
@@ -2911,6 +2912,8 @@ _execute_on_sub_scenario (GstValidateScenario * scenario,
           data->subaction_done_sigid);
       data->subaction_done_sigid = 0;
     }
+
+    gst_validate_action_set_done (subaction);
   }
   g_mutex_unlock (&data->sigid_lock);
   validate_action_foreign_scenario_data_unref (data);
@@ -4387,6 +4390,7 @@ _execute_appsrc_push (GstValidateScenario * scenario,
 
     g_signal_emit_by_name (appsink, "pull-sample", &sample, NULL);
 
+    g_strfreev (pipeline_elements);
     goto push_sample;
   }
 
@@ -5199,11 +5203,6 @@ handle_bus_message (MessageData * d)
       GstValidateActionType *stop_action_type;
       GstStructure *s;
 
-      if (!is_error && priv->ignore_eos) {
-        GST_INFO_OBJECT (scenario, "Got EOS but ignoring it!");
-        goto done;
-      }
-
       if (is_error && priv->allow_errors) {
 #ifndef GST_DISABLE_GST_DEBUG
         GError *err = NULL;
@@ -5254,17 +5253,25 @@ handle_bus_message (MessageData * d)
          * Is it possible that this handler is run before _action_set_done(), so
          * we check at this point for actions that have a pending_set_done and
          * call it before continuing. */
-        GList *actions = g_list_copy (priv->actions);
+        GList *actions = g_list_copy_deep (priv->actions,
+            (GCopyFunc) (gst_validate_action_ref), NULL);
         GList *i;
         for (i = actions; i; i = i->next) {
           GstValidateAction *action = (GstValidateAction *) i->data;
           if (action->priv->pending_set_done)
             _action_set_done (action);
         }
-        g_list_free (actions);
+        g_list_free_full (actions, (GDestroyNotify) gst_validate_action_unref);
       }
 
       if (!is_error) {
+        if (priv->ignore_eos) {
+          GST_INFO_OBJECT (scenario,
+              "Got EOS but ignoring it, executing next action?");
+          GST_VALIDATE_SCENARIO_EOS_HANDLING_UNLOCK (scenario);
+          goto done;
+        }
+
         priv->got_eos = TRUE;
         if (priv->wait_message_action) {
 
@@ -5287,6 +5294,7 @@ handle_bus_message (MessageData * d)
       g_list_free_full (priv->seeks,
           (GDestroyNotify) gst_validate_seek_information_free);
       priv->seeks = NULL;
+      priv->current_seek = NULL;
       SCENARIO_UNLOCK (scenario);
 
       GST_DEBUG_OBJECT (scenario, "Got EOS; generate 'stop' action");
@@ -5955,6 +5963,7 @@ gst_validate_scenario_dispose (GObject * object)
   }
 
   gst_object_replace ((GstObject **) & priv->clock, NULL);
+  gst_object_unref (runner);
 
   G_OBJECT_CLASS (gst_validate_scenario_parent_class)->dispose (object);
 }
@@ -7595,6 +7604,7 @@ _execute_start_http_server (GstValidateScenario * scenario,
       err->message);
   REPORT_UNLESS (sscanf (line, "PORT: %d", &port) == 1, done,
       "Failed to parse port number from server output: %s", line);
+  g_free (line);
 
   server.port = port;
   server.subprocess = subprocess;

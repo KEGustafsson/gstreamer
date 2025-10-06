@@ -5,6 +5,7 @@ tests = [
     ['Test fundamentals', 'test_types.py'],
     ['Test plugins', 'test_plugin.py'],
     ['Test analytics', 'test_analytics.py', ['gst-plugins-bad/gst-libs/gst/analytics', 'gst-plugins-base/gst-libs/gst/video']],
+    ['Test appsink', 'test_appsink.py', ['gst-plugins-base/gst-libs/gst/app']],
 ]
 
 runcmd = run_command(python, '-c', '''with open("@0@/mesonconfig.py", "w") as f:
@@ -87,18 +88,16 @@ foreach i: tests
     foreach j: i.get(2, [])
       path = meson.project_build_root() / '..' / j
       env.append('GI_TYPELIB_PATH', path)
-
-      if build_machine.system() == 'windows'
-	      env.append('PATH', path)
-	      env.append('PATH', testsenv_ld_library_path)
-      elif build_machine.system() == 'linux'
-	      env.append('LD_LIBRARY_PATH', path)
-	      env.append('LD_LIBRARY_PATH', testsenv_ld_library_path)
-      else
-	      env.append('DYLD_LIBRARY_PATH', path)
-	      env.append('DYLD_LIBRARY_PATH', testsenv_ld_library_path)
-      endif
+      testsenv_ld_library_path += path
     endforeach
+
+    if build_machine.system() == 'windows'
+      env.append('PATH', testsenv_ld_library_path)
+    elif build_machine.system() == 'linux'
+      env.append('LD_LIBRARY_PATH', testsenv_ld_library_path)
+   else
+      env.append('DYLD_LIBRARY_PATH', testsenv_ld_library_path)
+    endif
 
     test(test_name, python, args: [runtests, i.get(1)], env: env)
 endforeach
