@@ -381,6 +381,11 @@ gst_splitmux_src_dispose (GObject * object)
   splitmux->pads = NULL;
   SPLITMUX_SRC_PADS_WUNLOCK (splitmux);
 
+  if (splitmux->active_parts) {
+    g_queue_free_full (splitmux->active_parts, g_object_unref);
+    splitmux->active_parts = NULL;
+  }
+
   G_OBJECT_CLASS (parent_class)->dispose (object);
 }
 
@@ -1030,7 +1035,8 @@ add_to_active_readers (GstSplitMuxSrc * splitmux,
     if (gst_splitmux_part_reader_is_loaded (reader)) {
       /* Already in the queue, and reffed, move it to the end without
        * adding another ref */
-      gboolean in_queue = g_queue_remove (splitmux->active_parts, reader);
+      gboolean in_queue GST_UNUSED_ASSERT =
+          g_queue_remove (splitmux->active_parts, reader);
       g_assert (in_queue == TRUE);
     } else {
       /* Putting it in the queue. Add a ref */
@@ -1126,8 +1132,7 @@ gst_splitmux_src_measure_next_part (GstSplitMuxSrc * splitmux)
     end_offset = gst_splitmux_part_reader_get_end_offset (reader);
   }
 
-  for (guint idx = splitmux->num_measured_parts; idx < splitmux->num_parts;
-      idx++) {
+  for (; idx < splitmux->num_parts; idx++) {
     /* Walk forward until we find a part that needs measuring */
     GstSplitMuxPartReader *reader = splitmux->parts[idx];
 
@@ -1219,6 +1224,8 @@ gst_splitmux_src_start (GstSplitMuxSrc * splitmux)
       files = gst_split_util_find_files (dirname, basename, &err);
 
       if (files == NULL || *files == NULL) {
+        g_queue_free_full (splitmux->active_parts, g_object_unref);
+        splitmux->active_parts = NULL;
         SPLITMUX_SRC_UNLOCK (splitmux);
         goto no_files;
       }
@@ -1345,6 +1352,7 @@ gst_splitmux_src_stop (GstSplitMuxSrc * splitmux)
 
   /* Now the pad task is stopped we can destroy the readers */
   g_queue_free_full (splitmux->active_parts, g_object_unref);
+  splitmux->active_parts = NULL;
 
   for (i = 0; i < splitmux->num_parts; i++) {
     if (splitmux->parts[i] == NULL)

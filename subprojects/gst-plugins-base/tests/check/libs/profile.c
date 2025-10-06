@@ -154,6 +154,7 @@ GST_START_TEST (test_target_naming)
 
   gst_debug_set_threshold_for_name ("default", GST_LEVEL_NONE);
 
+#ifndef G_DISABLE_CHECKS
   /* NULL values */
   ASSERT_CRITICAL (target = gst_encoding_target_new (NULL, NULL, NULL, NULL));
   fail_if (target != NULL);
@@ -166,6 +167,7 @@ GST_START_TEST (test_target_naming)
   ASSERT_CRITICAL (target =
       gst_encoding_target_new (NULL, NULL, "donkey", NULL));
   fail_if (target != NULL);
+#endif
 
   /* Name and Category validation */
 
@@ -272,12 +274,12 @@ create_saveload_target (const gchar * targetname)
 GST_START_TEST (test_target_profile)
 {
   GstEncodingTarget *target;
-  GstEncodingProfile *prof;
+  GstEncodingProfile *prof, *ignored G_GNUC_UNUSED;
 
   target = create_saveload_target ("myponytarget");
 
   /* NULL isn't a valid profile name */
-  ASSERT_CRITICAL (gst_encoding_target_get_profile (target, NULL));
+  ASSERT_CRITICAL (ignored = gst_encoding_target_get_profile (target, NULL));
 
   /* try finding a profile that doesn't exist */
   fail_if (gst_encoding_target_get_profile (target,

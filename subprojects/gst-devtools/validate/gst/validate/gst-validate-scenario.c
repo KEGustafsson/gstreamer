@@ -259,6 +259,8 @@ struct _GstValidateScenarioPrivate
   guint signal_handler_id;      /* MT safe. Protect with SCENARIO_LOCK */
   guint action_execution_interval;
 
+  gboolean has_stopped;
+
   /* Name of message the wait action is waiting for */
   GstValidateAction *wait_message_action;
 
@@ -756,6 +758,8 @@ _update_well_known_vars (GstValidateScenario * scenario)
   } else {
     GST_INFO_OBJECT (scenario, "Could not query position");
   }
+
+  gst_object_unref (pipeline);
 }
 
 static GstElement *_get_target_element (GstValidateScenario * scenario,
@@ -1389,6 +1393,7 @@ _set_timed_value (const GstIdStr * fieldname, const GValue * gvalue,
     gst_object_add_control_binding (obj, binding);
   } else {
     g_object_get (binding, "control-source", &source, NULL);
+    gst_clear_object (&binding);
   }
 
   REPORT_UNLESS (GST_IS_TIMED_VALUE_CONTROL_SOURCE (source), err,
@@ -1399,12 +1404,14 @@ _set_timed_value (const GstIdStr * fieldname, const GValue * gvalue,
       GST_TIME_ARGS (timestamp));
 
   gst_object_unref (obj);
+  gst_clear_object (&source);
   gst_structure_set (structure, "__res__", G_TYPE_INT, res, NULL);
 
   return TRUE;
 
 err:
   gst_clear_object (&obj);
+  gst_clear_object (&source);
   gst_structure_set (structure, "__res__", G_TYPE_INT,
       GST_VALIDATE_EXECUTE_ACTION_ERROR_REPORTED, NULL);
 
@@ -2222,6 +2229,7 @@ stream_selection_cb (GstBus * bus, GstMessage * message, SelectStreamData * d)
   GstValidateScenario *scenario = NULL;
   GstStreamCollection *collection = NULL, *selected_streams = NULL;
   GList *streams = NULL;
+  GstElement *pipeline = NULL;
 
   switch (GST_MESSAGE_TYPE (message)) {
     case GST_MESSAGE_STREAM_COLLECTION:
@@ -2287,7 +2295,7 @@ stream_selection_cb (GstBus * bus, GstMessage * message, SelectStreamData * d)
   }
 
 
-  GstElement *pipeline = gst_validate_scenario_get_pipeline (scenario);
+  pipeline = gst_validate_scenario_get_pipeline (scenario);
   if (pipeline == NULL) {
     GST_VALIDATE_REPORT_ACTION (scenario, d->action,
         SCENARIO_ACTION_EXECUTION_ERROR,
@@ -2325,6 +2333,8 @@ done:
 
   gst_clear_object (&scenario);
   gst_clear_object (&collection);
+  gst_clear_object (&selected_streams);
+  gst_clear_object (&pipeline);
 
   g_rec_mutex_unlock (&d->m);
 }
@@ -2361,6 +2371,9 @@ stream_selection_scenario_stopping_cb (GstValidateScenario * scenario,
     d->stopping_sid = 0;
   }
   g_rec_mutex_unlock (&d->m);
+
+  gst_clear_object (&pipeline);
+  gst_clear_object (&bus);
 }
 
 static GstValidateExecuteActionReturn
@@ -2387,6 +2400,7 @@ _execute_select_streams (GstValidateScenario * scenario,
   g_rec_mutex_unlock (&d->m);
 
   gst_object_unref (bus);
+  gst_object_unref (pipeline);
 
   return GST_VALIDATE_EXECUTE_ACTION_NON_BLOCKING;
 }
@@ -2473,7 +2487,8 @@ _add_execute_actions_gsource (GstValidateScenario * scenario)
 
   SCENARIO_LOCK (scenario);
   if (priv->execute_actions_source_id == 0 && priv->wait_id == 0
-      && priv->signal_handler_id == 0 && priv->wait_message_action == NULL) {
+      && priv->signal_handler_id == 0 && priv->wait_message_action == NULL
+      && !priv->has_stopped) {
     if (!scenario->priv->action_execution_interval)
       priv->execute_actions_source_id =
           g_idle_add_full (G_PRIORITY_DEFAULT_IDLE,
@@ -2951,6 +2966,7 @@ gst_validate_execute_action (GstValidateActionType * action_type,
     res = action_type->prepare (action);
     if (res == GST_VALIDATE_EXECUTE_ACTION_DONE) {
       gst_validate_print_action (action, NULL);
+      gst_object_unref (scenario);
       return GST_VALIDATE_EXECUTE_ACTION_OK;
     }
 
@@ -3188,7 +3204,8 @@ execute_next_action_full (GstValidateScenario * scenario, GstMessage * message)
   }
 
   if (message) {
-    if (!_check_message_type (scenario, act, message))
+    if (!_check_message_type (scenario, act, message)
+        && GST_MESSAGE_TYPE (message) != GST_MESSAGE_ERROR)
       return G_SOURCE_CONTINUE;
   } else if ((act && gst_structure_get_string (act->structure, "on-message") &&
           !GST_CLOCK_TIME_IS_VALID (act->playback_time)) ||
@@ -3221,7 +3238,10 @@ execute_action:
           " to be done.");
 
       SCENARIO_LOCK (scenario);
-      priv->execute_actions_source_id = 0;
+      if (priv->execute_actions_source_id) {
+        g_source_remove (priv->execute_actions_source_id);
+        priv->execute_actions_source_id = 0;
+      }
       SCENARIO_UNLOCK (scenario);
 
       return G_SOURCE_REMOVE;
@@ -3641,6 +3661,7 @@ _execute_wait_for_sub_pipeline (GstValidateScenario * scenario,
       (GClosureNotify) gst_validate_action_unref, G_CONNECT_AFTER);
 
   gst_clear_object (&bus);
+  gst_clear_object (&pipeline);
 
   return GST_VALIDATE_EXECUTE_ACTION_ASYNC;
 }
@@ -4216,6 +4237,7 @@ chain_wrapper_function_free (ChainWrapperFunctionData * data)
 {
   g_list_free_full (data->actions, (GDestroyNotify) gst_validate_action_unref);
   g_mutex_clear (&data->actions_lock);
+  g_free (data);
 }
 
 static GstFlowReturn
@@ -4224,8 +4246,7 @@ _pad_chain_wrapper (GstPad * pad, GstObject * parent, GstBuffer * buffer)
   ChainWrapperFunctionData *data =
       g_object_get_qdata (G_OBJECT (pad), chain_qdata);
 
-  return data->wrapper_function (pad, parent, buffer,
-      g_object_get_qdata (G_OBJECT (pad), chain_qdata));
+  return data->wrapper_function (pad, parent, buffer, data);
 }
 
 static void
@@ -5033,7 +5054,11 @@ _check_waiting_for_message (GstValidateScenario * scenario,
     }
   }
 
-  gst_validate_action_set_done (priv->wait_message_action);
+  GstValidateAction *action =
+      gst_validate_action_ref (priv->wait_message_action);
+  gst_validate_action_set_done (action);
+  gst_validate_action_unref (action);
+
   _add_execute_actions_gsource (scenario);
 }
 
@@ -5973,10 +5998,12 @@ gst_validate_scenario_finalize (GObject * object)
 {
   GstValidateScenario *self = GST_VALIDATE_SCENARIO (object);
   GstValidateScenarioPrivate *priv = self->priv;
+  gboolean acquired GST_UNUSED_ASSERT;
 
   /* Because g_object_add_weak_pointer() is used, this MUST be on the
    * main thread. */
-  g_assert (g_main_context_acquire (priv->context));
+  acquired = g_main_context_acquire (priv->context);
+  g_assert (acquired);
   g_main_context_release (priv->context);
 
   g_main_context_unref (priv->context);
@@ -6234,6 +6261,7 @@ gst_validate_scenario_new (GstValidateRunner *
     gst_validate_printf (NULL,
         "**-> Using clock %" GST_PTR_FORMAT " on %" GST_PTR_FORMAT "**\n",
         system_clock, pipeline);
+    gst_object_unref (system_clock);
   }
 
   gst_validate_reporter_set_name (GST_VALIDATE_REPORTER (scenario),
@@ -6429,7 +6457,8 @@ _list_scenarios_in_dir (GFile * dir, GKeyFile * kf)
     GFile *f = g_file_enumerator_get_child (fenum, info);
 
     _parse_scenario (f, kf);
-    gst_object_unref (f);
+    g_object_unref (info);
+    g_object_unref (f);
   }
 
   gst_object_unref (fenum);
@@ -6703,6 +6732,8 @@ _sink_matches_last_sample_specs (GstElement * sink, const gchar * name,
     return FALSE;
 
   tmpcaps = gst_pad_get_current_caps (sinkpad);
+  gst_object_unref (sinkpad);
+
   if (tmpcaps) {
     gboolean res = gst_caps_can_intersect (tmpcaps, sinkpad_caps);
 
@@ -6726,6 +6757,7 @@ _execute_check_last_sample (GstValidateScenario * scenario,
   gboolean done = FALSE;
   GstCaps *caps = NULL;
   GstElement *sink = NULL, *tmpelement;
+  GstValidateExecuteActionReturn ret;
   const gchar *name = gst_structure_get_string (action->structure, "sink-name"),
       *factory_name =
       gst_structure_get_string (action->structure, "sink-factory-name"),
@@ -6791,7 +6823,9 @@ _execute_check_last_sample (GstValidateScenario * scenario,
   }
 
   g_clear_object (&pipeline);
-  return _check_last_sample_value (scenario, action, sink);
+  ret = _check_last_sample_value (scenario, action, sink);
+  g_clear_object (&sink);
+  return ret;
 
 error:
   g_clear_object (&sink);
@@ -6942,8 +6976,6 @@ _execute_request_key_unit (GstValidateScenario * scenario,
   GstSegment segment = { 0, };
   const gchar *direction = gst_structure_get_string (action->structure,
       "direction"), *pad_name, *srcpad_name;
-
-  DECLARE_AND_GET_PIPELINE (scenario, action);
 
   if (gst_structure_get_string (action->structure, "target-element-name")) {
     GstElement *target = _get_target_element (scenario, action);
@@ -7108,6 +7140,14 @@ _execute_stop (GstValidateScenario * scenario, GstValidateAction * action)
     g_source_remove (priv->execute_actions_source_id);
     priv->execute_actions_source_id = 0;
   }
+  scenario->priv->has_stopped = TRUE;
+
+  if (scenario->priv->wait_message_action) {
+    // Clear the wait action so that it is not executed
+    gst_validate_action_unref (scenario->priv->wait_message_action);
+    scenario->priv->wait_message_action = NULL;
+  }
+
   if (scenario->priv->actions || scenario->priv->non_blocking_running_actions ||
       scenario->priv->on_addition_actions) {
     guint nb_actions = 0;
@@ -7288,6 +7328,9 @@ gst_validate_action_set_done (GstValidateAction * action)
       SCENARIO_UNLOCK (scenario);
     }
 
+    /* Clear the list reference if we found it on the list.
+     * We'll handle the other cases in _action_set_done().
+     * We're still protected by the ref the caller is holding. */
     if (item)
       gst_validate_action_unref (action);
   }
@@ -7301,7 +7344,7 @@ gst_validate_action_set_done (GstValidateAction * action)
   }
   gst_clear_object (&scenario);
 
-  g_main_context_invoke_full (action->priv->context,
+  g_main_context_invoke_full (context,
       G_PRIORITY_DEFAULT_IDLE,
       (GSourceFunc) _action_set_done,
       gst_validate_action_ref (action),
@@ -7315,6 +7358,7 @@ typedef struct
 {
   GstValidateMonitor *monitor;
   GstValidateAction *action;
+  GstElement *pipeline;
 } SubPipelineData;
 
 static void
@@ -7322,7 +7366,8 @@ sub_pipeline_data_free (gpointer data)
 {
   SubPipelineData *sub_data = (SubPipelineData *) data;
 
-  g_clear_object (&sub_data->monitor);
+  gst_clear_object (&sub_data->monitor);
+  gst_clear_object (&sub_data->pipeline);
   gst_validate_action_unref (sub_data->action);
 }
 
@@ -7336,10 +7381,6 @@ static void
 subscenario_done_cb (GstBus * bus, GstMessage * message, gpointer data)
 {
   SubPipelineData *sub_data = (SubPipelineData *) data;
-  GstElement *pipeline =
-      GST_ELEMENT (gst_validate_monitor_get_target (sub_data->monitor));
-  g_assert (pipeline);
-
   GstState state;
 
   gst_message_parse_request_state (message, &state);
@@ -7349,7 +7390,7 @@ subscenario_done_cb (GstBus * bus, GstMessage * message, gpointer data)
     return;
   }
 
-  gst_element_set_state (pipeline, GST_STATE_NULL);
+  gst_element_set_state (sub_data->pipeline, GST_STATE_NULL);
   gst_validate_action_set_done (sub_data->action);
 
   g_signal_handlers_disconnect_by_func (bus, subscenario_done_cb, data);
@@ -7396,6 +7437,7 @@ _create_sub_pipeline (GstValidateScenario * scenario,
           scenario_name ? scenario_name : (name ? name : "unnamed-subscenario"),
           scenario_structures, TRUE));
   data->action = gst_validate_action_ref (action);
+  data->pipeline = GST_ELEMENT_CAST (pipeline);
 
   gboolean monitor_handles_state;
   g_object_get (data->monitor, "handles-states", &monitor_handles_state, NULL);
@@ -7961,6 +8003,9 @@ register_action_types (void)
   GBytes *meta_features_rank_doc =
       g_resource_lookup_data (resource, "/validate/doc/meta-features-rank.md",
       G_RESOURCE_LOOKUP_FLAGS_NONE, NULL);
+  GBytes *meta_overrides_doc =
+      g_resource_lookup_data (resource, "/validate/doc/meta-overrides.md",
+      G_RESOURCE_LOOKUP_FLAGS_NONE, NULL);
 
   /*  *INDENT-OFF* */
   REGISTER_ACTION_TYPE ("meta", NULL,
@@ -8138,6 +8183,14 @@ register_action_types (void)
         .def = "{}"
       },
       {
+        .name="overrides",
+        .description=g_bytes_get_data (meta_overrides_doc, NULL),
+        .mandatory = FALSE,
+        .types = "{GstStructure as string}",
+        .possible_variables = NULL,
+        .def = "{}"
+      },
+      {
         .name="features-rank",
         .description=g_bytes_get_data (meta_features_rank_doc, NULL),
         .mandatory = FALSE,
@@ -8162,6 +8215,7 @@ register_action_types (void)
   g_bytes_unref (meta_config_doc);
   g_bytes_unref (meta_expected_issues_doc);
   g_bytes_unref (meta_features_rank_doc);
+  g_bytes_unref (meta_overrides_doc);
 
   REGISTER_ACTION_TYPE ("seek", _execute_seek,
       ((GstValidateActionParameter [])  {

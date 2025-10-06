@@ -656,6 +656,7 @@ enum
   REQUEST_AUX_SENDER,
   REQUEST_POST_RTP_AUX_SENDER,
   ADD_ICE_CANDIDATE_FULL_SIGNAL,
+  CLOSE_SIGNAL,
   LAST_SIGNAL,
 };
 
@@ -1169,12 +1170,8 @@ _start_thread (GstWebRTCBin * webrtc)
 }
 
 static void
-_stop_thread (GstWebRTCBin * webrtc)
+_quit_pc_loop (GstWebRTCBin * webrtc)
 {
-  GST_OBJECT_LOCK (webrtc);
-  webrtc->priv->is_closed = TRUE;
-  GST_OBJECT_UNLOCK (webrtc);
-
   PC_LOCK (webrtc);
   g_main_loop_quit (webrtc->priv->loop);
   while (webrtc->priv->loop)
@@ -1182,6 +1179,20 @@ _stop_thread (GstWebRTCBin * webrtc)
   PC_UNLOCK (webrtc);
 
   g_thread_unref (webrtc->priv->thread);
+}
+
+static void
+_stop_thread (GstWebRTCBin * webrtc)
+{
+  GST_OBJECT_LOCK (webrtc);
+  if (webrtc->priv->is_closed) {
+    GST_OBJECT_UNLOCK (webrtc);
+    return;
+  }
+  webrtc->priv->is_closed = TRUE;
+  GST_OBJECT_UNLOCK (webrtc);
+
+  _quit_pc_loop (webrtc);
 }
 
 static gboolean
@@ -2153,7 +2164,7 @@ out:
 
 static GstCaps *
 _add_supported_attributes_to_caps (GstWebRTCBin * webrtc,
-    WebRTCTransceiver * trans, const GstCaps * caps)
+    WebRTCTransceiver * trans, GstCaps * caps)
 {
   GstWebRTCKind kind;
   GstCaps *ret;
@@ -4403,16 +4414,6 @@ _update_transceiver_kind_from_caps (GstWebRTCRTPTransceiver * trans,
   }
 }
 
-static void
-_get_rtx_target_pt_and_ssrc_from_caps (GstCaps * answer_caps, gint * target_pt,
-    guint * target_ssrc)
-{
-  const GstStructure *s = gst_caps_get_structure (answer_caps, 0);
-
-  gst_structure_get_int (s, "payload", target_pt);
-  gst_structure_get_uint (s, "ssrc", target_ssrc);
-}
-
 /* TODO: use the options argument */
 static GstSDPMessage *
 _create_answer_task (GstWebRTCBin * webrtc, const GstStructure * options,
@@ -4592,9 +4593,6 @@ _create_answer_task (GstWebRTCBin * webrtc, const GstStructure * options,
       GstWebRTCRTPTransceiver *rtp_trans = NULL;
       WebRTCTransceiver *trans = NULL;
       GstWebRTCRTPTransceiverDirection offer_dir, answer_dir;
-      gint target_pt = -1;
-      gint original_target_pt = -1;
-      guint target_ssrc = 0;
 
       gst_sdp_media_set_proto (media, "UDP/TLS/RTP/SAVPF");
       offer_caps = _rtp_caps_from_media (offer_media);
@@ -4685,25 +4683,42 @@ _create_answer_task (GstWebRTCBin * webrtc, const GstStructure * options,
           gst_structure_remove_fields (s, "rtcp-fb-nack", NULL);
       }
 
-      if (gst_sdp_media_set_media_from_caps (answer_caps, media) != GST_SDP_OK) {
-        GST_WARNING_OBJECT (webrtc,
-            "Could not build media from caps %" GST_PTR_FORMAT, answer_caps);
-        gst_clear_caps (&answer_caps);
-        gst_clear_caps (&offer_caps);
-        goto rejected;
-      }
+      static const gchar *disallowed_payloads[4] = { "rtx", "red", "ulpfec",
+        NULL
+      };
+      guint answer_caps_size = gst_caps_get_size (answer_caps);
+      for (guint l = 0; l < answer_caps_size; l++) {
+        const GstStructure *s = gst_caps_get_structure (answer_caps, l);
+        const gchar *enc_name = gst_structure_get_string (s, "encoding-name");
+        gchar *tmp = g_ascii_strdown (enc_name, -1);
+        gint target_pt = -1;
+        gint original_target_pt = -1;
+        guint target_ssrc = 0;
 
-      _get_rtx_target_pt_and_ssrc_from_caps (answer_caps, &target_pt,
-          &target_ssrc);
+        if (g_strv_contains (disallowed_payloads, tmp)) {
+          g_free (tmp);
+          continue;
+        }
+        g_free (tmp);
+        if (gst_sdp_media_add_media_from_structure (s, media) != GST_SDP_OK) {
+          GST_WARNING_OBJECT (webrtc,
+              "Could not set media from %" GST_PTR_FORMAT, s);
+          gst_clear_caps (&answer_caps);
+          gst_clear_caps (&offer_caps);
+          goto rejected;
+        }
 
-      original_target_pt = target_pt;
+        gst_structure_get_int (s, "payload", &target_pt);
+        gst_structure_get_uint (s, "ssrc", &target_ssrc);
+        original_target_pt = target_pt;
 
-      _media_add_fec (media, trans, offer_caps, &target_pt);
-      if (trans->do_nack) {
-        _media_add_rtx (media, trans, offer_caps, target_pt, target_ssrc);
-        if (target_pt != original_target_pt)
-          _media_add_rtx (media, trans, offer_caps, original_target_pt,
-              target_ssrc);
+        _media_add_fec (media, trans, offer_caps, &target_pt);
+        if (trans->do_nack) {
+          _media_add_rtx (media, trans, offer_caps, target_pt, target_ssrc);
+          if (target_pt != original_target_pt)
+            _media_add_rtx (media, trans, offer_caps, original_target_pt,
+                target_ssrc);
+        }
       }
 
       if (answer_dir != GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY)
@@ -7442,7 +7457,10 @@ gst_webrtc_bin_create_data_channel (GstWebRTCBin * webrtc, const gchar * label,
   g_return_val_if_fail (GST_IS_WEBRTC_BIN (webrtc), NULL);
   g_return_val_if_fail (label != NULL, NULL);
   g_return_val_if_fail (strlen (label) <= 65535, NULL);
-  g_return_val_if_fail (webrtc->priv->is_closed != TRUE, NULL);
+
+  if (webrtc->priv->is_closed) {
+    return NULL;
+  }
 
   if (!init_params
       || !gst_structure_get_boolean (init_params, "ordered", &ordered))
@@ -8243,8 +8261,8 @@ gst_webrtc_bin_change_state (GstElement * element, GstStateChange transition)
   GstStateChangeReturn ret = GST_STATE_CHANGE_SUCCESS;
 
   GST_DEBUG ("changing state: %s => %s",
-      gst_element_state_get_name (GST_STATE_TRANSITION_CURRENT (transition)),
-      gst_element_state_get_name (GST_STATE_TRANSITION_NEXT (transition)));
+      gst_state_get_name (GST_STATE_TRANSITION_CURRENT (transition)),
+      gst_state_get_name (GST_STATE_TRANSITION_NEXT (transition)));
 
   switch (transition) {
     case GST_STATE_CHANGE_NULL_TO_READY:{
@@ -8279,6 +8297,7 @@ gst_webrtc_bin_change_state (GstElement * element, GstStateChange transition)
       webrtc->priv->running = FALSE;
       break;
     case GST_STATE_CHANGE_READY_TO_NULL:
+      gst_webrtc_ice_close (webrtc->priv->ice, NULL);
       _stop_thread (webrtc);
       break;
     default:
@@ -8624,6 +8643,161 @@ _update_rtpstorage_latency (GstWebRTCBin * webrtc)
   }
 }
 
+struct close_data
+{
+  GWeakRef webrtc_weak;
+  GstPromise *promise;
+};
+
+static struct close_data *
+close_data_new (GstWebRTCBin * webrtc, GstPromise * p)
+{
+  struct close_data *d = g_atomic_rc_box_new0 (struct close_data);
+  g_weak_ref_init (&d->webrtc_weak, webrtc);
+  if (p)
+    d->promise = gst_promise_ref (p);
+  return d;
+}
+
+static void
+close_data_clear (struct close_data *d)
+{
+  g_weak_ref_clear (&d->webrtc_weak);
+  if (d->promise)
+    gst_promise_unref (d->promise);
+}
+
+static void
+close_data_unref (struct close_data *d)
+{
+  g_atomic_rc_box_release_full (d, (GDestroyNotify) close_data_clear);
+}
+
+static void
+on_ice_closed (GstPromise * close_promise, gpointer user_data)
+{
+  struct close_data *d = (struct close_data *) user_data;
+  GstWebRTCBin *webrtc = g_weak_ref_get (&d->webrtc_weak);
+
+  if (webrtc) {
+    GST_OBJECT_LOCK (webrtc);
+    /* 10. Set connection.[[IceConnectionState]] to "closed". This does not fire
+     * any event. */
+    webrtc->ice_connection_state = GST_WEBRTC_ICE_CONNECTION_STATE_CLOSED;
+
+    /* 11. Set connection.[[ConnectionState]] to "closed". This does not fire
+     * any event. */
+    webrtc->peer_connection_state = GST_WEBRTC_PEER_CONNECTION_STATE_CLOSED;
+    GST_OBJECT_UNLOCK (webrtc);
+    gst_object_unref (webrtc);
+  }
+
+  if (d->promise)
+    gst_promise_reply (d->promise, NULL);
+}
+
+static void
+gst_webrtc_bin_close (GstWebRTCBin * webrtc, GstPromise * promise)
+{
+  guint i;
+  GstPromise *close_promise = NULL;
+  struct close_data *d = NULL;
+
+  /* https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-close */
+
+  GST_OBJECT_LOCK (webrtc);
+
+  /* 1. If connection.[[IsClosed]] is true, abort these steps. */
+  if (webrtc->priv->is_closed) {
+    GError *error = NULL;
+    GstStructure *s = NULL;
+
+    GST_OBJECT_UNLOCK (webrtc);
+
+    error =
+        g_error_new (GST_WEBRTC_ERROR, GST_WEBRTC_ERROR_INVALID_STATE,
+        "Connection is already closed");
+    s = gst_structure_new ("application/x-gst-promise", "error",
+        G_TYPE_ERROR, error, NULL);
+    gst_promise_reply (promise, s);
+    g_clear_error (&error);
+    return;
+  }
+
+  /* 2. Set connection.[[IsClosed]] to true. */
+  webrtc->priv->is_closed = TRUE;
+  GST_OBJECT_UNLOCK (webrtc);
+
+  _quit_pc_loop (webrtc);
+
+  /* 3. Set connection.[[SignalingState]] to "closed". This does not fire any
+   * event. */
+  GST_OBJECT_LOCK (webrtc);
+  webrtc->signaling_state = GST_WEBRTC_SIGNALING_STATE_CLOSED;
+
+  /* 4. Let transceivers be the result of executing the CollectTransceivers
+   * algorithm.
+   * For every RTCRtpTransceiver transceiver in transceivers, run the
+   * following steps: */
+  for (i = 0; i < webrtc->priv->transceivers->len; i++) {
+    GstWebRTCRTPTransceiver *rtp_trans =
+        g_ptr_array_index (webrtc->priv->transceivers, i);
+
+    /* 4.1. If transceiver.[[Stopped]] is true, abort these sub steps. */
+    if (rtp_trans->stopped) {
+      GST_TRACE_OBJECT (webrtc, "transceiver %p stopped", rtp_trans);
+      continue;
+    }
+    /* 4.2. Stop the RTCRtpTransceiver with transceiver and disappear. (Currently unsupported) */
+  }
+  GST_OBJECT_UNLOCK (webrtc);
+
+  /* 5. Set the [[ReadyState]] slot of each of connection's RTCDataChannels to
+   * "closed". */
+  DC_LOCK (webrtc);
+  for (i = 0; i < webrtc->priv->data_channels->len; i++) {
+    WebRTCDataChannel *channel =
+        g_ptr_array_index (webrtc->priv->data_channels, i);
+    channel->parent.ready_state = GST_WEBRTC_DATA_CHANNEL_STATE_CLOSED;
+  }
+  DC_UNLOCK (webrtc);
+
+  /* 6. If connection.[[SctpTransport]] is not null, tear down the underlying
+   * SCTP association by sending an SCTP ABORT chunk and set the
+   * [[SctpTransportState]] to "closed". */
+  if (webrtc->priv->sctp_transport) {
+    gst_element_set_state (webrtc->priv->sctp_transport->sctpenc,
+        GST_STATE_READY);
+  }
+
+  GST_OBJECT_LOCK (webrtc);
+
+  /* 7. Set the [[DtlsTransportState]] slot of each of connection's
+   * RTCDtlsTransports to "closed". */
+  for (i = 0; i < webrtc->priv->transceivers->len; i++) {
+    GstWebRTCRTPTransceiver *rtp_trans =
+        g_ptr_array_index (webrtc->priv->transceivers, i);
+    GstWebRTCDTLSTransport *transport;
+
+    transport = webrtc_transceiver_get_dtls_transport (rtp_trans);
+    transport->state = GST_WEBRTC_DTLS_TRANSPORT_STATE_CLOSED;
+  }
+
+  GST_OBJECT_UNLOCK (webrtc);
+
+  /* 8. Destroy connection's ICE Agent, abruptly ending any active ICE
+   * processing and releasing any relevant resources (e.g. TURN permissions).
+   * 9. Set the [[IceTransportState]] slot of each of connection's
+   * RTCIceTransports to "closed". */
+  /* NOTE: We perform these operations asynchronously while the "abruptly" word
+   * from the spec suggests this should be done synchronously. */
+  d = close_data_new (webrtc, promise);
+  close_promise =
+      gst_promise_new_with_change_func (on_ice_closed, d,
+      (GDestroyNotify) close_data_unref);
+  gst_webrtc_ice_close (webrtc->priv->ice, close_promise);
+}
+
 static void
 gst_webrtc_bin_set_property (GObject * object, guint prop_id,
     const GValue * value, GParamSpec * pspec)
@@ -8786,8 +8960,11 @@ gst_webrtc_bin_dispose (GObject * object)
 {
   GstWebRTCBin *webrtc = GST_WEBRTC_BIN (object);
 
-  if (webrtc->priv->ice)
+  if (webrtc->priv->ice) {
+    gst_webrtc_ice_set_on_ice_candidate (webrtc->priv->ice, NULL, NULL, NULL);
+    g_signal_handlers_disconnect_by_data (webrtc->priv->ice, webrtc);
     gst_object_unref (webrtc->priv->ice);
+  }
   webrtc->priv->ice = NULL;
 
   if (webrtc->priv->ice_stream_map)
@@ -9162,6 +9339,22 @@ gst_webrtc_bin_class_init (GstWebRTCBinClass * klass)
       G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
       G_CALLBACK (gst_webrtc_bin_add_ice_candidate), NULL, NULL, NULL,
       G_TYPE_NONE, 3, G_TYPE_UINT, G_TYPE_STRING, GST_TYPE_PROMISE);
+
+  /**
+   * GstWebRTCBin::close:
+   * @object: the #webrtcbin
+   * @promise: (nullable): a #GstPromise to be notified when the task is
+   * complete.
+   *
+   * Invoke the close procedure as specified in
+   * https://www.w3.org/TR/webrtc/#dom-rtcpeerconnection-close.
+   *
+   * Since: 1.28
+   */
+  gst_webrtc_bin_signals[CLOSE_SIGNAL] =
+      g_signal_new_class_handler ("close", G_TYPE_FROM_CLASS (klass),
+      G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION, G_CALLBACK (gst_webrtc_bin_close),
+      NULL, NULL, NULL, G_TYPE_NONE, 1, GST_TYPE_PROMISE);
 
   /**
    * GstWebRTCBin::get-stats:

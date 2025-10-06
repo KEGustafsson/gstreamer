@@ -130,6 +130,37 @@ typedef struct _GstBinPrivate GstBinPrivate;
  *
  * The GstBin base class. Subclasses can access these fields provided
  * the LOCK is taken.
+ *
+ * {{ PY.md }}
+ *
+ * ### Helper methods:
+ *
+ * #### Gst.Bin.make_and_add
+ *
+ * ``` python
+ * def make_and_add(self, factoryname, name=None) -> Gst.Element:
+ * ```
+ *
+ * Creates a new element using the factory name and adds it to the bin.
+ *
+ * ##### Parameters:
+ *
+ * - `factoryname` : The name of the factory to use to create the element.
+ * - `name` : (optional) The name to give the created element.
+ *
+ * **Returns**: The newly created #GstElement.
+ *
+ * **Raises**: `Gst.AddError` if the element could not be created or added.
+ *
+ * ##### Example:
+ *
+ * ``` python
+ * bin = Gst.Bin()
+ * # Create and add an element in one step
+ * videosink = bin.make_and_add("autovideosink", "video-output")
+ * ```
+ *
+ * {{ END_LANG.md }}
  */
 struct _GstBin {
   GstElement	 element;
@@ -281,36 +312,36 @@ gboolean	gst_bin_remove			(GstBin *bin, GstElement *element);
 /* retrieve a single child */
 
 GST_API
-GstElement*	gst_bin_get_by_name		 (GstBin *bin, const gchar *name);
+GstElement*	gst_bin_get_by_name		 (GstBin *bin, const gchar *name) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstElement*	gst_bin_get_by_name_recurse_up	 (GstBin *bin, const gchar *name);
+GstElement*	gst_bin_get_by_name_recurse_up	 (GstBin *bin, const gchar *name) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstElement*	gst_bin_get_by_interface	 (GstBin *bin, GType iface);
+GstElement*	gst_bin_get_by_interface	 (GstBin *bin, GType iface) G_GNUC_WARN_UNUSED_RESULT;
 
 /* retrieve multiple children */
 
 GST_API
-GstIterator*    gst_bin_iterate_elements	 (GstBin *bin);
+GstIterator*    gst_bin_iterate_elements	 (GstBin *bin) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstIterator*    gst_bin_iterate_sorted		 (GstBin *bin);
+GstIterator*    gst_bin_iterate_sorted		 (GstBin *bin) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstIterator*    gst_bin_iterate_recurse		 (GstBin *bin);
+GstIterator*    gst_bin_iterate_recurse		 (GstBin *bin) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstIterator*	gst_bin_iterate_sinks		 (GstBin *bin);
+GstIterator*	gst_bin_iterate_sinks		 (GstBin *bin) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstIterator*	gst_bin_iterate_sources		 (GstBin *bin);
+GstIterator*	gst_bin_iterate_sources		 (GstBin *bin) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstIterator*	gst_bin_iterate_all_by_interface (GstBin *bin, GType iface);
+GstIterator*	gst_bin_iterate_all_by_interface (GstBin *bin, GType iface) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstIterator*	gst_bin_iterate_all_by_element_factory_name (GstBin * bin, const gchar * factory_name);
+GstIterator*	gst_bin_iterate_all_by_element_factory_name (GstBin * bin, const gchar * factory_name) G_GNUC_WARN_UNUSED_RESULT;
 
 /* latency */
 

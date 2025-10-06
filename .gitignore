@@ -22,7 +22,6 @@ prefix/
 /gst-devtools
 /gst-integration-testsuites
 /gst-editing-services
-/gstreamer-vaapi
 /gstreamer-sharp
 /pygobject
 /gst-python
@@ -30,6 +29,7 @@ prefix/
 /gst-plugins-rs
 
 # Automatic meson redirect wrap files
+subprojects/gi-docgen.wrap
 subprojects/gobject-introspection.wrap
 subprojects/gtest.wrap
 subprojects/gvdb.wrap
@@ -41,6 +41,7 @@ subprojects/abseil-cpp.wrap
 subprojects/sysprof.wrap
 
 subprojects/*/
+subprojects/.wraplock
 !subprojects/gst-devtools
 !subprojects/gst-docs
 !subprojects/gst-editing-services
@@ -54,12 +55,16 @@ subprojects/*/
 !subprojects/gst-python
 !subprojects/gstreamer
 !subprojects/gstreamer-sharp
-!subprojects/gstreamer-vaapi
 !subprojects/gst-rtsp-server
 !subprojects/macos-bison-binary
 !subprojects/win-flex-bison-binaries
 !subprojects/win-nasm
+!subprojects/win-pkgconfig
 !subprojects/packagefiles
+subprojects/*/*.zip
+subprojects/*/*.exe
+subprojects/*/*.tar.*
+subprojects/macos-bison-binary/bison*/
 
 # VSCode integration
 # launch.json will be modified by users depending on the pipeline to test

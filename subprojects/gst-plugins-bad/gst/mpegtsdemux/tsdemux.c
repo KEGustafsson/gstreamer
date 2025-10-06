@@ -344,6 +344,9 @@ static void gst_ts_demux_check_and_sync_streams (GstTSDemux * demux,
     GstClockTime time);
 static void handle_psi (MpegTSBase * base, GstMpegtsSection * section);
 
+static void calculate_and_push_newsegment (GstTSDemux * demux,
+    TSDemuxStream * stream, MpegTSBaseProgram * target_program);
+
 #define gst_ts_demux_parent_class parent_class
 G_DEFINE_TYPE (GstTSDemux, gst_ts_demux, GST_TYPE_MPEGTS_BASE);
 #define _do_element_init \
@@ -2369,6 +2372,10 @@ gst_ts_demux_update_program (MpegTSBase * base, MpegTSBaseProgram * program)
          * pad already and which otherwise would only be sent on the first buffer
          * or serialized event (which means very late in case of subtitle streams),
          * and playsink waits for stream-start or another serialized event */
+        if (G_UNLIKELY (stream->need_newsegment)) {
+          calculate_and_push_newsegment (demux, stream, program);
+        }
+
         GST_DEBUG_OBJECT (stream->pad, "sparse stream, pushing GAP event");
         gst_pad_push_event (stream->pad, gst_event_new_gap (0, 0));
       }
@@ -2459,6 +2466,10 @@ gst_ts_demux_program_started (MpegTSBase * base, MpegTSBaseProgram * program)
          * pad already and which otherwise would only be sent on the first buffer
          * or serialized event (which means very late in case of subtitle streams),
          * and playsink waits for stream-start or another serialized event */
+        if (G_UNLIKELY (stream->need_newsegment)) {
+          calculate_and_push_newsegment (demux, stream, program);
+        }
+
         GST_DEBUG_OBJECT (stream->pad, "sparse stream, pushing GAP event");
         gst_pad_push_event (stream->pad, gst_event_new_gap (0, 0));
       }
@@ -3147,14 +3158,25 @@ static GstBufferList *
 parse_opus_access_unit (TSDemuxStream * stream)
 {
   GstByteReader reader;
+  guint16 id;
   GstBufferList *buffer_list = NULL;
 
   buffer_list = gst_buffer_list_new ();
   gst_byte_reader_init (&reader, stream->data, stream->current_size);
 
+  if (!gst_byte_reader_peek_uint16_be (&reader, &id))
+    goto error;
+
+  /* No control header at the beginning of the access unit -- assume raw Opus */
+  if ((id >> 5) != 0x3ff) {
+    GstBuffer *buffer =
+        gst_buffer_new_wrapped (stream->data, stream->current_size);
+    gst_buffer_list_add (buffer_list, buffer);
+    return buffer_list;
+  }
+
   do {
     GstBuffer *buffer;
-    guint16 id;
     guint au_size = 0;
     guint8 b;
     gboolean start_trim_flag, end_trim_flag, control_extension_flag;
@@ -3546,8 +3568,11 @@ parse_pes_metadata_frame (TSDemuxStream * stream)
     if (!gst_byte_reader_get_uint16_be (&reader, &au_size))
       goto error;
 
-    if (gst_byte_reader_get_remaining (&reader) < au_size)
-      goto error;
+    guint rem = gst_byte_reader_get_remaining (&reader);
+
+    if (rem < au_size) {
+      au_size = rem;
+    }
 
     if (!gst_byte_reader_dup_data (&reader, au_size, &au_data))
       goto error;
@@ -3579,6 +3604,46 @@ error:
       gst_buffer_list_unref (buffer_list);
     return NULL;
   }
+}
+
+/* Extract Access Unit content in the format used by GStreamer */
+static GstBuffer *
+parse_access_unit (GstTSDemux * demux, TSDemuxStream * stream,
+    GstBufferList ** ret_buffer_list)
+{
+  MpegTSBaseStream *bs = (MpegTSBaseStream *) stream;
+  GstBuffer *buffer = NULL;
+  GstBufferList *buffer_list = NULL;
+
+  if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_PRIVATE_PES_PACKETS &&
+      bs->registration_id == DRF_ID_OPUS) {
+    buffer_list = parse_opus_access_unit (stream);
+  } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_VIDEO_JP2K) {
+    buffer = parse_jp2k_access_unit (stream);
+  } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_AUDIO_AAC_ADTS) {
+    buffer = parse_aac_adts_frame (stream);
+  } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_METADATA_PES_PACKETS
+      && bs->registration_id == DRF_ID_KLVA) {
+    buffer_list = parse_pes_metadata_frame (stream);
+  } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_VIDEO_JPEG_XS) {
+    buffer = parse_jpegxs_access_unit (stream);
+  } else {
+    buffer = gst_buffer_new_wrapped (stream->data, stream->current_size);
+  }
+
+  if (buffer_list != NULL && gst_buffer_list_length (buffer_list) == 1) {
+    buffer = gst_buffer_ref (gst_buffer_list_get (buffer_list, 0));
+    gst_buffer_list_unref (buffer_list);
+    buffer_list = NULL;
+  }
+
+  if (buffer == NULL && buffer_list == NULL) {
+    GST_WARNING_OBJECT (stream->pad, "Failed to extract access unit");
+  }
+
+  *ret_buffer_list = buffer_list;
+
+  return buffer;
 }
 
 static GstFlowReturn
@@ -3626,22 +3691,8 @@ gst_ts_demux_push_pending_data (GstTSDemux * demux, TSDemuxStream * stream,
           "Got Keyframe, ready to go at %" GST_TIME_FORMAT,
           GST_TIME_ARGS (stream->pts));
 
-      if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_PRIVATE_PES_PACKETS &&
-          bs->registration_id == DRF_ID_OPUS) {
-        buffer_list = parse_opus_access_unit (stream);
-      } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_VIDEO_JP2K) {
-        buffer = parse_jp2k_access_unit (stream);
-      } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_METADATA_PES_PACKETS
-          && bs->registration_id == DRF_ID_KLVA) {
-        buffer_list = parse_pes_metadata_frame (stream);
-      } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_VIDEO_JPEG_XS) {
-        buffer = parse_jpegxs_access_unit (stream);
-      } else {
-        buffer = gst_buffer_new_wrapped (stream->data, stream->current_size);
-      }
-
+      buffer = parse_access_unit (demux, stream, &buffer_list);
       if (buffer == NULL && buffer_list == NULL) {
-        res = GST_FLOW_ERROR;
         goto beach;
       }
 
@@ -3676,23 +3727,9 @@ gst_ts_demux_push_pending_data (GstTSDemux * demux, TSDemuxStream * stream,
       goto beach;
     }
   } else {
-    if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_PRIVATE_PES_PACKETS &&
-        bs->registration_id == DRF_ID_OPUS) {
-      buffer_list = parse_opus_access_unit (stream);
-    } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_VIDEO_JP2K) {
-      buffer = parse_jp2k_access_unit (stream);
-    } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_AUDIO_AAC_ADTS) {
-      buffer = parse_aac_adts_frame (stream);
-    } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_METADATA_PES_PACKETS
-        && bs->registration_id == DRF_ID_KLVA) {
-      buffer_list = parse_pes_metadata_frame (stream);
-    } else if (bs->stream_type == GST_MPEGTS_STREAM_TYPE_VIDEO_JPEG_XS) {
-      buffer = parse_jpegxs_access_unit (stream);
-    } else {
-      buffer = gst_buffer_new_wrapped (stream->data, stream->current_size);
-    }
+    buffer = parse_access_unit (demux, stream, &buffer_list);
+
     if (buffer == NULL && buffer_list == NULL) {
-      res = GST_FLOW_ERROR;
       goto beach;
     }
 
@@ -3722,13 +3759,6 @@ gst_ts_demux_push_pending_data (GstTSDemux * demux, TSDemuxStream * stream,
           "Not enough information to push buffers yet, storing buffer");
       goto beach;
     }
-  }
-
-
-  if (buffer_list != NULL && gst_buffer_list_length (buffer_list) == 1) {
-    buffer = gst_buffer_ref (gst_buffer_list_get (buffer_list, 0));
-    gst_buffer_list_unref (buffer_list);
-    buffer_list = NULL;
   }
 
   if (G_UNLIKELY (stream->need_newsegment))

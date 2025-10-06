@@ -658,6 +658,10 @@ gst_uvc_sink_dispose (GObject * object)
     self->sinkpad = NULL;
   }
 
+  gst_clear_object (&self->fakesinkpad);
+  gst_clear_object (&self->v4l2sinkpad);
+  gst_clear_caps (&self->cur_caps);
+
   G_OBJECT_CLASS (parent_class)->dispose (object);
 }
 
@@ -973,8 +977,8 @@ gst_uvc_sink_change_state (GstElement * element, GstStateChange transition)
   int bret = GST_STATE_CHANGE_SUCCESS;
 
   GST_DEBUG_OBJECT (self, "%s -> %s",
-      gst_element_state_get_name (GST_STATE_TRANSITION_CURRENT (transition)),
-      gst_element_state_get_name (GST_STATE_TRANSITION_NEXT (transition)));
+      gst_state_get_name (GST_STATE_TRANSITION_CURRENT (transition)),
+      gst_state_get_name (GST_STATE_TRANSITION_NEXT (transition)));
 
   switch (transition) {
     case GST_STATE_CHANGE_NULL_TO_READY:

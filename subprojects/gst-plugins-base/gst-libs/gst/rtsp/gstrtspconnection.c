@@ -3594,7 +3594,7 @@ gst_rtsp_connection_set_content_length_limit (GstRTSPConnection * conn,
  *
  * Retrieve the URL of the other end of @conn.
  *
- * Returns: The URL. This value remains valid until the
+ * Returns: (transfer none): The URL. This value remains valid until the
  * connection is freed.
  */
 GstRTSPUrl *
@@ -3611,8 +3611,8 @@ gst_rtsp_connection_get_url (const GstRTSPConnection * conn)
  *
  * Retrieve the IP address of the other end of @conn.
  *
- * Returns: The IP address as a string. this value remains valid until the
- * connection is closed.
+ * Returns: (nullable): The IP address as a string.
+ * This value remains valid until the connection is closed.
  */
 const gchar *
 gst_rtsp_connection_get_ip (const GstRTSPConnection * conn)
@@ -3833,7 +3833,7 @@ gst_rtsp_connection_do_tunnel (GstRTSPConnection * conn,
 
   if (conn2 != NULL) {
     GstRTSPTunnelState ts1 = conn->tstate;
-    GstRTSPTunnelState ts2 = conn2->tstate;
+    GstRTSPTunnelState ts2 GST_UNUSED_CHECKS = conn2->tstate;
 
     g_return_val_if_fail ((ts1 == TUNNEL_STATE_GET && ts2 == TUNNEL_STATE_POST)
         || (ts1 == TUNNEL_STATE_POST && ts2 == TUNNEL_STATE_GET),

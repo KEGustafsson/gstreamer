@@ -1200,7 +1200,9 @@ handler will return %TRUE.</doc>
         </parameters>
       </virtual-method>
       <method name="add" c:identifier="gst_bin_add">
-        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbin.c">Adds the given element to the bin.  Sets the element's parent, and thus
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbin.c">{{ C+JS_FALLBACK.md }}
+
+Adds the given element to the bin.  Sets the element's parent, and thus
 takes ownership of the element. An element can only be added to one bin.
 
 If the element's pads are linked to other pads, the pads will be unlinked
@@ -1210,7 +1212,28 @@ before the element is added to the bin.
 &gt; take care to set the state of the newly-added element to the desired
 &gt; state (usually PLAYING or PAUSED, same you set the pipeline to originally)
 &gt; with gst_element_set_state(), or use gst_element_sync_state_with_parent().
-&gt; The bin or pipeline will not take care of this for you.</doc>
+&gt; The bin or pipeline will not take care of this for you.
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+**Accepts multiple elements**: You can pass any number of elements as arguments to add them all at once.
+
+**Raises**: `Gst.AddError` if any of the elements could not be added.
+
+##### Example:
+
+``` python
+bin = Gst.Bin()
+# Add multiple elements at once
+bin.add(source, filter, sink)
+
+# Also works with single elements
+bin.add(another_element)
+```
+
+{{ END_LANG.md }}</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstbin.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbin.c">%TRUE if the element could be added, %FALSE if
@@ -2912,8 +2935,19 @@ the new memory.</doc>
       <method name="is_all_memory_writable" c:identifier="gst_buffer_is_all_memory_writable" version="1.4">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Checks if all memory blocks in @buffer are writable.
 
+{{ C+JS_FALLBACK.md }}
+
 Note that this function does not check if @buffer is writable, use
-gst_buffer_is_writable() to check that if needed.</doc>
+gst_buffer_is_writable() to check that if needed.
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+Note that this function does not check if @buffer is writable, use
+[Gst.MiniObject.is_writable](gstminiobject.html#gst-miniobject-is-writable) to check that if needed.
+
+{{ END_LANG.md }}</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">%TRUE if all memory blocks in @buffer are writable</doc>
@@ -2931,8 +2965,19 @@ gst_buffer_is_writable() to check that if needed.</doc>
 
 @length can be -1 to check all the memory blocks after @idx.
 
+{{ C+JS_FALLBACK.md }}
+
 Note that this function does not check if @buffer is writable, use
-gst_buffer_is_writable() to check that if needed.</doc>
+gst_buffer_is_writable() to check that if needed.
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+Note that this function does not check if @buffer is writable, use
+[Gst.MiniObject.is_writable](gstminiobject.html#gst-miniobject-is-writable) to check that if needed.
+
+{{ END_LANG.md }}</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">%TRUE if the memory range is writable</doc>
@@ -2951,6 +2996,21 @@ gst_buffer_is_writable() to check that if needed.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">a length, should not be 0</doc>
             <type name="gint" c:type="gint"/>
           </parameter>
+        </parameters>
+      </method>
+      <method name="is_writable" c:identifier="gst_buffer_is_writable" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Tests if you can safely write to a buffer's metadata or its memory array.
+It is only safe to change buffer metadata when the current reference is
+writable, i.e. nobody can see the modifications you will make.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="buf" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">a #GstBuffer</doc>
+            <type name="Buffer" c:type="const GstBuffer*"/>
+          </instance-parameter>
         </parameters>
       </method>
       <method name="iterate_meta" c:identifier="gst_buffer_iterate_meta" introspectable="0">
@@ -3002,19 +3062,79 @@ type @meta_api_type is returned.
           </parameter>
         </parameters>
       </method>
+      <method name="make_writable" c:identifier="gst_buffer_make_writable" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Returns a writable copy of @buf. If the source buffer is
+already writable, this will simply return the same buffer.
+
+Use this function to ensure that a buffer can be safely modified before
+making changes to it, including changing the metadata such as PTS/DTS.
+
+If the reference count of the source buffer @buf is exactly one, the caller
+is the sole owner and this function will return the buffer object unchanged.
+
+If there is more than one reference on the object, a copy will be made using
+gst_buffer_copy(). The passed-in @buf will be unreffed in that case, and the
+caller will now own a reference to the new returned buffer object. Note
+that this just copies the buffer structure itself, the underlying memory is
+not copied if it can be shared amongst multiple buffers.
+
+In short, this function unrefs the buf in the argument and refs the buffer
+that it returns. Don't access the argument after calling this function unless
+you have an additional reference to it.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
+        <return-value transfer-ownership="full" nullable="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">a writable buffer (which may or may not be the
+    same as @buf) or %NULL if copying is required but not possible.</doc>
+          <type name="Buffer" c:type="GstBuffer*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="buf" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">a #GstBuffer</doc>
+            <type name="Buffer" c:type="GstBuffer*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="map" c:identifier="gst_buffer_map">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Fills @info with the #GstMapInfo of all merged memory blocks in @buffer.
+
+{{ C+JS_FALLBACK.md }}
 
 @flags describe the desired access of the memory. When @flags is
 #GST_MAP_WRITE, @buffer should be writable (as returned from
 gst_buffer_is_writable()).
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+@flags describe the desired access of the memory. When @flags is
+#GST_MAP_WRITE, @buffer should be writable (as returned from
+[Gst.MiniObject.is_writable](gstminiobject.html#gst-miniobject-is-writable)).
+
+{{ END_LANG.md }}
 
 When @buffer is writable but the memory isn't, a writable copy will
 automatically be created and returned. The readonly copy of the
 buffer memory will then also be replaced with this writable copy.
 
 The memory in @info should be unmapped with gst_buffer_unmap() after
-usage.</doc>
+usage.
+
+{{ PY.md }}
+
+**Context manager support**: Returns a `Gst.MapInfo` object that can be used
+as a context manager for automatic unmapping.
+
+##### Example:
+
+``` python
+# Context manager automatically handles unmapping
+with buffer.map(Gst.MapFlags.READ) as mapinfo:
+    data = mapinfo.data
+    # mapinfo is automatically unmapped when exiting the with block
+```
+
+{{ END_LANG.md }}</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">%TRUE if the map succeeded and @info contains valid data.</doc>
@@ -3040,15 +3160,43 @@ usage.</doc>
 starting at @idx in @buffer. When @length is -1, all memory blocks starting
 from @idx are merged and mapped.
 
+{{ C+JS_FALLBACK.md }}
+
 @flags describe the desired access of the memory. When @flags is
 #GST_MAP_WRITE, @buffer should be writable (as returned from
 gst_buffer_is_writable()).
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+@flags describe the desired access of the memory. When @flags is
+#GST_MAP_WRITE, @buffer should be writable (as returned from
+[Gst.MiniObject.is_writable](gstminiobject.html#gst-miniobject-is-writable)).
+
+{{ END_LANG.md }}
 
 When @buffer is writable but the memory isn't, a writable copy will
 automatically be created and returned. The readonly copy of the buffer memory
 will then also be replaced with this writable copy.
 
-The memory in @info should be unmapped with gst_buffer_unmap() after usage.</doc>
+The memory in @info should be unmapped with gst_buffer_unmap() after usage.
+
+{{ PY.md }}
+
+
+**Context manager support**: Returns a `Gst.MapInfo` object that can be used
+as a context manager for automatic unmapping.
+
+##### Example:
+
+``` python
+with buffer.map(Gst.MapFlags.READ) as mapinfo:
+    data = mapinfo.data
+    # mapinfo is automatically unmapped when exiting the with block
+```
+
+{{ END_LANG.md }}</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">%TRUE if the map succeeded and @info contains valid
@@ -3192,8 +3340,19 @@ See gst_buffer_insert_memory() for more details.</doc>
       <method name="ref" c:identifier="gst_buffer_ref" introspectable="0">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Increases the refcount of the given buffer by one.
 
+{{ C+JS_FALLBACK.md }}
+
 Note that the refcount affects the writability
 of @buf and its metadata, see gst_buffer_is_writable().
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+Note that the refcount affects the writability
+of @buf and its metadata, see [Gst.MiniObject.is_writable](gstminiobject.html#gst-miniobject-is-writable).
+
+{{ END_LANG.md }}
 It is important to note that keeping additional references to
 GstBuffer instances can potentially increase the number
 of `memcpy` operations in a pipeline.</doc>
@@ -3522,6 +3681,45 @@ Either @nbuf or the #GstBuffer pointed to by @obuf may be %NULL.</doc>
           </parameter>
         </parameters>
       </function>
+      <function name="steal" c:identifier="gst_buffer_steal" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Atomically replace the #GstBuffer pointed to by @old_buffer with %NULL and
+return the original buffer.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
+        <return-value transfer-ownership="full">
+          <type name="Buffer" c:type="GstBuffer*"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_buffer" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">pointer to a
+    pointer to a #GstBuffer to be stolen.</doc>
+            <type name="Buffer" c:type="GstBuffer**"/>
+          </parameter>
+        </parameters>
+      </function>
+      <function name="take" c:identifier="gst_buffer_take" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Modifies a pointer to a #GstBuffer to point to a different #GstBuffer. This
+function is similar to gst_buffer_replace() except that it takes ownership of
+@new_buffer.
+
+Either @new_buffer or the #GstBuffer pointed to by @old_buffer may be %NULL.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">%TRUE if @new_buffer was different from @old_buffer</doc>
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_buffer" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">pointer to a
+    pointer to a #GstBuffer to be stolen.</doc>
+            <type name="Buffer" c:type="GstBuffer**"/>
+          </parameter>
+          <parameter name="new_buffer" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">pointer to a #GstBuffer that will
+    replace the buffer pointed to by @old_buffer.</doc>
+            <type name="Buffer" c:type="GstBuffer*"/>
+          </parameter>
+        </parameters>
+      </function>
     </record>
     <bitfield name="BufferCopyFlags" glib:type-name="GstBufferCopyFlags" glib:get-type="gst_buffer_copy_flags_get_type" c:type="GstBufferCopyFlags">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">A set of flags that can be provided to the gst_buffer_copy_into()
@@ -3661,7 +3859,18 @@ using gst_buffer_list_insert().
 
 Buffer lists can be pushed on a srcpad with gst_pad_push_list(). This is
 interesting when multiple buffers need to be pushed in one go because it
-can reduce the amount of overhead for pushing each buffer individually.</doc>
+can reduce the amount of overhead for pushing each buffer individually.
+
+{{ PY.md }}
+
+The BufferList objects automatically inherit from #GstMiniObject.
+
+Following GStreamer's copy-on-write semantics: if you need
+to modify a bufferlist that might be shared, call
+[Gst.MiniObject.make_writable](gstminiobject.html#gst-miniobject-make-writable)
+first to ensure you have a writable copy.
+
+{{ END_LANG.md }}</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
       <constructor name="new" c:identifier="gst_buffer_list_new">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Creates a new, empty #GstBufferList.</doc>
@@ -3829,6 +4038,20 @@ A -1 value for @idx will append the buffer at the end.</doc>
           </parameter>
         </parameters>
       </method>
+      <method name="is_writable" c:identifier="gst_buffer_list_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Tests if you can safely modify @list. It is only safe to modify buffer list when
+there is only one owner of the buffer list - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="list" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">a #GstEvent</doc>
+            <type name="BufferList" c:type="const GstBufferList*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="length" c:identifier="gst_buffer_list_length">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Returns the number of buffers in @list.</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
@@ -3838,6 +4061,31 @@ A -1 value for @idx will append the buffer at the end.</doc>
         </return-value>
         <parameters>
           <instance-parameter name="list" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">a #GstBufferList</doc>
+            <type name="BufferList" c:type="GstBufferList*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_buffer_list_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Returns a writable copy of @list.
+
+If there is only one reference count on @list, the caller must be the owner,
+and so this function will return the buffer list object unchanged. If on the other
+hand there is more than one reference on the object, a new buffer list object will
+be returned. The caller's reference on @list will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the buffer_list in the argument and refs the buffer list
+that it returns. Don't access the argument after calling this function. See
+also: gst_buffer_list_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">a writable buffer list which may or may not be the
+    same as @buffer list</doc>
+          <type name="BufferList" c:type="GstBufferList*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="list" transfer-ownership="full">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">a #GstBufferList</doc>
             <type name="BufferList" c:type="GstBufferList*"/>
           </instance-parameter>
@@ -3920,6 +4168,21 @@ Either @new_list or the #GstBufferList pointed to by @old_list may be %NULL.</do
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">pointer to a #GstBufferList that
     will replace the buffer list pointed to by @old_list.</doc>
             <type name="BufferList" c:type="GstBufferList*"/>
+          </parameter>
+        </parameters>
+      </function>
+      <function name="steal" c:identifier="gst_buffer_list_steal" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Atomically replace the #GstBufferList pointed to by @old_list with %NULL and
+return the original buffer list.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
+        <return-value transfer-ownership="full">
+          <type name="BufferList" c:type="GstBufferList*"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_list" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">pointer to a
+    pointer to a #GstBufferList to be stolen.</doc>
+            <type name="BufferList" c:type="GstBufferList**"/>
           </parameter>
         </parameters>
       </function>
@@ -6949,6 +7212,8 @@ handle or produce at runtime.
 
 A #GstCaps can be constructed with the following code fragment:
 
+{{ C+JS_FALLBACK.md }}
+
 ``` C
   GstCaps *caps = gst_caps_new_simple ("video/x-raw",
      "format", G_TYPE_STRING, "I420",
@@ -6958,6 +7223,17 @@ A #GstCaps can be constructed with the following code fragment:
      "height", G_TYPE_INT, 240,
      NULL);
 ```
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+``` python
+ caps = Gst.Caps(Gst.Structure("video/x-raw", format="I420", framerate=Gst.Fraction(25, 1),
+     pixel_aspect_ratio=Gst.Fraction(1, 1), width=320, height=240))
+```
+
+{{ END_LANG.md }}
 
 A #GstCaps is fixed when it has no fields with ranges or lists. Use
 gst_caps_is_fixed() to test for fixed caps. Fixed caps can be used in a
@@ -7020,7 +7296,7 @@ are not copied; the returned #GstCaps owns the structures.</doc>
           <type name="Caps" c:type="GstCaps*"/>
         </return-value>
         <parameters>
-          <parameter name="struct1" transfer-ownership="none">
+          <parameter name="struct1" transfer-ownership="full">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">the first structure to add</doc>
             <type name="Structure" c:type="GstStructure*"/>
           </parameter>
@@ -7040,7 +7316,7 @@ are not copied; the returned #GstCaps owns the structures.</doc>
           <type name="Caps" c:type="GstCaps*"/>
         </return-value>
         <parameters>
-          <parameter name="structure" transfer-ownership="none">
+          <parameter name="structure" transfer-ownership="full">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">the first structure to add</doc>
             <type name="Structure" c:type="GstStructure*"/>
           </parameter>
@@ -7709,6 +7985,45 @@ for more information.</doc>
           </parameter>
         </parameters>
       </method>
+      <method name="is_writable" c:identifier="gst_caps_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">Tests if you can safely modify @caps. It is only safe to modify caps when
+there is only one owner of the caps - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstcaps.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="caps" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">a #GstCaps</doc>
+            <type name="Caps" c:type="const GstCaps*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_caps_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">Returns a writable copy of @caps.
+
+If there is only one reference count on @caps, the caller must be the owner,
+and so this function will return the caps object unchanged. If on the other
+hand there is more than one reference on the object, a new caps object will
+be returned. The caller's reference on @caps will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the caps in the argument and refs the caps
+that it returns. Don't access the argument after calling this function. See
+also: gst_caps_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstcaps.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">a writable caps which may or may not be the
+    same as @caps</doc>
+          <type name="Caps" c:type="GstCaps*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="caps" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">a #GstCaps</doc>
+            <type name="Caps" c:type="GstCaps*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="map_in_place" c:identifier="gst_caps_map_in_place" version="1.6">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">Calls the provided function once for each structure and caps feature in the
 #GstCaps. In contrast to gst_caps_foreach(), the function may modify but not
@@ -8226,6 +8541,21 @@ Either @new_caps or the #GstCaps pointed to by @old_caps may be %NULL.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">pointer to a #GstCaps that will
     replace the caps pointed to by @old_caps.</doc>
             <type name="Caps" c:type="GstCaps*"/>
+          </parameter>
+        </parameters>
+      </function>
+      <function name="steal" c:identifier="gst_caps_steal" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">Atomically replace the #GstCaps pointed to by @old_caps with %NULL and
+return the original caps.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstcaps.h"/>
+        <return-value transfer-ownership="full">
+          <type name="Caps" c:type="GstCaps*"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_caps" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">pointer to a
+    pointer to a #GstCaps to be stolen.</doc>
+            <type name="Caps" c:type="GstCaps**"/>
           </parameter>
         </parameters>
       </function>
@@ -8785,7 +9115,7 @@ have a parent when this function is called.</doc>
           </parameter>
         </parameters>
       </method>
-      <method name="set_parent_refcount" c:identifier="gst_caps_features_set_parent_refcount" version="1.2">
+      <method name="set_parent_refcount" c:identifier="gst_caps_features_set_parent_refcount" version="1.2" introspectable="0">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcapsfeatures.c">Sets the parent_refcount field of #GstCapsFeatures. This field is used to
 determine whether a caps features is mutable or not. This function should only be
 called by code implementing parent objects of #GstCapsFeatures, as described in
@@ -8800,9 +9130,9 @@ called by code implementing parent objects of #GstCapsFeatures, as described in
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcapsfeatures.c">a #GstCapsFeatures</doc>
             <type name="CapsFeatures" c:type="GstCapsFeatures*"/>
           </instance-parameter>
-          <parameter name="refcount" transfer-ownership="none">
+          <parameter name="refcount" transfer-ownership="none" nullable="1" allow-none="1">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcapsfeatures.c">a pointer to the parent's refcount</doc>
-            <type name="gint" c:type="gint*"/>
+            <type name="gpointer" c:type="gint*"/>
           </parameter>
         </parameters>
       </method>
@@ -9569,7 +9899,33 @@ The master/slave synchronisation can be tuned with the #GstClock:timeout,
 The #GstClock:timeout property defines the interval to sample the master
 clock and run the calibration functions. #GstClock:window-size defines the
 number of samples to use when calibrating and #GstClock:window-threshold
-defines the minimum number of samples before the calibration is performed.</doc>
+defines the minimum number of samples before the calibration is performed.
+
+{{ PY.md }}
+
+## Utilities
+
+### TIME_ARGS
+
+**Time formatting function**: Formats a #GstClockTime into a human-readable string.
+
+Returns a formatted string in "h:mm:ss.nnnnnnnnn" format, or "CLOCK_TIME_NONE" for invalid times.
+
+##### Example:
+
+``` python
+import Gst
+
+# Format a time value
+time_str = Gst.TIME_ARGS(5 * Gst.SECOND + 123456789)
+print(time_str)  # Output: "0:00:05.123456789"
+
+# Handle invalid time
+none_str = Gst.TIME_ARGS(Gst.CLOCK_TIME_NONE)
+print(none_str)  # Output: "CLOCK_TIME_NONE"
+```
+
+{{ END_LANG.md }}</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstclock.h"/>
       <function name="id_compare_func" c:identifier="gst_clock_id_compare_func">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstclock.c">Compares the two #GstClockID instances. This function can be used
@@ -10917,6 +11273,45 @@ free it and that the pointer becomes invalid when you free the context.</doc>
           </instance-parameter>
         </parameters>
       </method>
+      <method name="is_writable" c:identifier="gst_context_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.c">Tests if you can safely modify @context. It is only safe to modify context when
+there is only one owner of the context - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstcontext.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="context" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.c">a #GstContext</doc>
+            <type name="Context" c:type="const GstContext*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_context_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.c">Returns a writable copy of @context.
+
+If there is only one reference count on @context, the caller must be the owner,
+and so this function will return the context object unchanged. If on the other
+hand there is more than one reference on the object, a new context object will
+be returned. The caller's reference on @context will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the context in the argument and refs the context
+that it returns. Don't access the argument after calling this function. See
+also: gst_context_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstcontext.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.c">a writable context which may or may not be the
+    same as @context</doc>
+          <type name="Context" c:type="GstContext*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="context" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.c">a #GstContext</doc>
+            <type name="Context" c:type="GstContext*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="ref" c:identifier="gst_context_ref" version="1.2">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.c">Convenience macro to increase the reference count of the context.</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstcontext.h"/>
@@ -11879,6 +12274,14 @@ GST_DEBUG_CATEGORY_GET (GST_CAT_PERFORMANCE, "GST_PERFORMANCE");
     <function-macro name="DEBUG_CATEGORY_INIT" c:identifier="GST_DEBUG_CATEGORY_INIT" introspectable="0">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstinfo.h">Initializes a new #GstDebugCategory with the given properties and set to
 the default threshold.
+
+If your element uses static features, this should be called in
+`class_init()` for the feature, and not in `plugin_init()` since that will
+not be called if a static feature is registered manually.
+
+If you need to share the same category across multiple features, you can
+move the call to a shared function and use #GOnce to make it re-entrant so
+that the category is initialized exactly once.
 
 &gt; This macro expands to nothing if debugging is disabled.
 &gt;
@@ -15608,7 +16011,7 @@ each element by name.
 Each element has a state (see #GstState).  You can get and set the state
 of an element with gst_element_get_state() and gst_element_set_state().
 Setting a state triggers a #GstStateChange. To get a string representation
-of a #GstState, use gst_element_state_get_name().
+of a #GstState, use gst_state_get_name().
 
 You can get and set a #GstClock on an element using gst_element_get_clock()
 and gst_element_set_clock().
@@ -15675,8 +16078,9 @@ could be created</doc>
           </parameter>
         </parameters>
       </function>
-      <function name="state_change_return_get_name" c:identifier="gst_element_state_change_return_get_name">
+      <function name="state_change_return_get_name" c:identifier="gst_element_state_change_return_get_name" deprecated="1" deprecated-version="1.28">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Gets a string representing the given state change result.</doc>
+        <doc-deprecated xml:space="preserve">Use gst_state_change_return_get_name() instead.</doc-deprecated>
         <source-position filename="../subprojects/gstreamer/gst/gstutils.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a string with the name of the state
@@ -15690,8 +16094,9 @@ could be created</doc>
           </parameter>
         </parameters>
       </function>
-      <function name="state_get_name" c:identifier="gst_element_state_get_name">
+      <function name="state_get_name" c:identifier="gst_element_state_get_name" deprecated="1" deprecated-version="1.28">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Gets a string representing the given state.</doc>
+        <doc-deprecated xml:space="preserve">Use gst_state_get_name() instead.</doc-deprecated>
         <source-position filename="../subprojects/gstreamer/gst/gstutils.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a string with the name of the state.</doc>
@@ -18781,7 +19186,46 @@ The following code example shows you how to create a GstFileSrc element.
   src = gst_element_factory_create (srcfactory, "src");
   g_return_if_fail (src != NULL);
   ...
-]|</doc>
+]|
+
+{{ PY.md }}
+
+## Helper methods:
+
+### Gst.ElementFactory.get_longname
+
+``` python
+def get_longname(self) -&gt; str:
+```
+
+**Convenience method**: Gets the long name metadata for the factory.
+This is equivalent to calling `get_metadata("long-name")`.
+
+**Returns**: The long name of the element factory.
+
+### Gst.ElementFactory.get_description
+
+``` python
+def get_description(self) -&gt; str:
+```
+
+**Convenience method**: Gets the description metadata for the factory.
+This is equivalent to calling `get_metadata("description")`.
+
+**Returns**: The description of the element factory.
+
+### Gst.ElementFactory.get_klass
+
+``` python
+def get_klass(self) -&gt; str:
+```
+
+**Convenience method**: Gets the klass metadata for the factory.
+This is equivalent to calling `get_metadata("klass")`.
+
+**Returns**: The klass of the element factory.
+
+{{ END_LANG.md }}</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstelementfactory.h"/>
       <function name="find" c:identifier="gst_element_factory_find">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstelementfactory.c">Search for an element factory of the given name. Refs the returned
@@ -20296,6 +20740,45 @@ check the name of a custom event.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.c">name to check as a GQuark</doc>
             <type name="GLib.Quark" c:type="GQuark"/>
           </parameter>
+        </parameters>
+      </method>
+      <method name="is_writable" c:identifier="gst_event_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.c">Tests if you can safely modify @event. It is only safe to modify event when
+there is only one owner of the event - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstevent.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="event" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.c">a #GstEvent</doc>
+            <type name="Event" c:type="const GstEvent*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_event_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.c">Returns a writable copy of @event.
+
+If there is only one reference count on @event, the caller must be the owner,
+and so this function will return the event object unchanged. If on the other
+hand there is more than one reference on the object, a new event object will
+be returned. The caller's reference on @event will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the event in the argument and refs the event
+that it returns. Don't access the argument after calling this function. See
+also: gst_event_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstevent.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.c">a writable event which may or may not be the
+    same as @event</doc>
+          <type name="Event" c:type="GstEvent*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="event" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.c">a #GstEvent</doc>
+            <type name="Event" c:type="GstEvent*"/>
+          </instance-parameter>
         </parameters>
       </method>
       <method name="parse_buffer_size" c:identifier="gst_event_parse_buffer_size">
@@ -22210,6 +22693,13 @@ character, a newline character will be added automatically.</doc>
         </parameter>
       </parameters>
     </function-macro>
+    <function-macro name="IS_META_FACTORY" c:identifier="GST_IS_META_FACTORY" introspectable="0">
+      <source-position filename="../subprojects/gstreamer/gst/gstmetafactory.h"/>
+      <parameters>
+        <parameter name="obj">
+        </parameter>
+      </parameters>
+    </function-macro>
     <function-macro name="IS_MINI_OBJECT_TYPE" c:identifier="GST_IS_MINI_OBJECT_TYPE" introspectable="0">
       <source-position filename="../subprojects/gstreamer/gst/gstminiobject.h"/>
       <parameters>
@@ -23012,10 +23502,10 @@ MT safe.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstiterator.c">pointer to a #GMutex.</doc>
             <type name="GLib.Mutex" c:type="GMutex*"/>
           </parameter>
-          <parameter name="master_cookie" transfer-ownership="none">
+          <parameter name="master_cookie" transfer-ownership="none" nullable="1" allow-none="1">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstiterator.c">pointer to a guint32 that is changed when the items in the
    iterator changed.</doc>
-            <type name="guint32" c:type="guint32*"/>
+            <type name="gpointer" c:type="guint32*"/>
           </parameter>
           <parameter name="copy" transfer-ownership="none">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstiterator.c">copy function</doc>
@@ -23068,10 +23558,10 @@ MT safe.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstiterator.c">pointer to a #GMutex protecting the list.</doc>
             <type name="GLib.Mutex" c:type="GMutex*"/>
           </parameter>
-          <parameter name="master_cookie" transfer-ownership="none">
+          <parameter name="master_cookie" transfer-ownership="none" nullable="1" allow-none="1">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstiterator.c">pointer to a guint32 that is incremented when the list
     is changed.</doc>
-            <type name="guint32" c:type="guint32*"/>
+            <type name="gpointer" c:type="guint32*"/>
           </parameter>
           <parameter name="list" transfer-ownership="none">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstiterator.c">pointer to the list</doc>
@@ -24336,6 +24826,13 @@ was created.</doc>
         </parameter>
       </parameters>
     </function-macro>
+    <function-macro name="META_FACTORY" c:identifier="GST_META_FACTORY" introspectable="0">
+      <source-position filename="../subprojects/gstreamer/gst/gstmetafactory.h"/>
+      <parameters>
+        <parameter name="obj">
+        </parameter>
+      </parameters>
+    </function-macro>
     <function-macro name="META_FLAGS" c:identifier="GST_META_FLAGS" introspectable="0">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmeta.h">A flags word containing #GstMetaFlags flags set on @meta</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstmeta.h"/>
@@ -24563,6 +25060,25 @@ needs to be unmapped using gst_buffer_unmap() or gst_memory_unmap(). Instead,
           <type name="gpointer" c:type="gpointer"/>
         </array>
       </field>
+      <method name="get_data" c:identifier="gst_map_info_get_data" version="1.28">
+        <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+        <return-value transfer-ownership="none" nullable="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Data of @info.</doc>
+          <array length="0" zero-terminated="0" c:type="guint8*">
+            <type name="guint8" c:type="guint8"/>
+          </array>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">a #GstMapInfo</doc>
+            <type name="MapInfo" c:type="GstMapInfo*"/>
+          </instance-parameter>
+          <parameter name="size" direction="out" caller-allocates="0" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Return location of the size of the data.</doc>
+            <type name="gsize" c:type="gsize*"/>
+          </parameter>
+        </parameters>
+      </method>
     </record>
     <record name="Memory" c:type="GstMemory" glib:type-name="GstMemory" glib:get-type="gst_memory_get_type" c:symbol-prefix="memory">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">GstMemory is a lightweight refcounted object that wraps a region of memory.
@@ -24600,7 +25116,18 @@ copy. gst_memory_share() will create a new memory block that shares the
 memory with an existing memory block at a custom offset and with a custom
 size.
 
-Memory can be efficiently merged when gst_memory_is_span() returns %TRUE.</doc>
+Memory can be efficiently merged when gst_memory_is_span() returns %TRUE.
+
+{{ PY.md }}
+
+The Memory objects automatically inherit from #GstMiniObject.
+
+Following GStreamer's copy-on-write semantics: if you need
+to modify a memory that might be shared, call
+[Gst.MiniObject.make_writable](gstminiobject.html#gst-miniobject-make-writable)
+first to ensure you have a writable copy.
+
+{{ END_LANG.md }}</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
       <field name="mini_object" writable="1">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.h">parent structure</doc>
@@ -24807,6 +25334,20 @@ the returned @offset.</doc>
           </parameter>
         </parameters>
       </method>
+      <method name="is_writable" c:identifier="gst_memory_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Tests if you can safely modify @memory. It is only safe to modify memory when
+there is only one owner of the memory - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="memory" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">a #GstMemory</doc>
+            <type name="Memory" c:type="const GstMemory*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="make_mapped" c:identifier="gst_memory_make_mapped">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Create a #GstMemory object that is mapped with @flags. If @mem is mappable
 with @flags, this function returns the mapped @mem directly. Otherwise a
@@ -24835,6 +25376,31 @@ with @flags or %NULL when a mapping is not possible.</doc>
           </parameter>
         </parameters>
       </method>
+      <method name="make_writable" c:identifier="gst_memory_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Returns a writable copy of @memory.
+
+If there is only one reference count on @memory, the caller must be the owner,
+and so this function will return the memory object unchanged. If on the other
+hand there is more than one reference on the object, a new memory object will
+be returned. The caller's reference on @memory will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the memory in the argument and refs the memory
+that it returns. Don't access the argument after calling this function. See
+also: gst_memory_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">a writable memory which may or may not be the
+    same as @memory</doc>
+          <type name="Memory" c:type="GstMemory*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="memory" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">a #GstMemory</doc>
+            <type name="Memory" c:type="GstMemory*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="map" c:identifier="gst_memory_map">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Fill @info with the pointer and sizes of the memory in @mem that can be
 accessed according to @flags.
@@ -24847,7 +25413,24 @@ This function can return %FALSE for various reasons:
 until gst_memory_unmap() is called.
 
 For each gst_memory_map() call, a corresponding gst_memory_unmap() call
-should be done.</doc>
+should be done.
+
+{{ PY.md }}
+
+##### Example:
+
+**Context manager support**: Returns a `Gst.MapInfo` object that can be used
+as a context manager for automatic unmapping.
+
+``` python
+# Context manager automatically handles unmapping
+with memory.map(Gst.MapFlags.READWRITE) as mapinfo:
+    # Access and modify the memory data
+    mapinfo.data[0:4] = b'\x00\x01\x02\x03'
+    # mapinfo is automatically unmapped when exiting the with block
+```
+
+{{ END_LANG.md }}</doc>
         <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
         <return-value transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">%TRUE if the map operation was successful.</doc>
@@ -24962,6 +25545,70 @@ copy from @offset to the end of the memory region.</doc>
           </instance-parameter>
         </parameters>
       </method>
+      <function name="replace" c:identifier="gst_memory_replace" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Modifies a pointer to a #GstMemory to point to a different #GstMemory. The
+modification is done atomically (so this is useful for ensuring thread safety
+in some cases), and the reference counts are updated appropriately (the old
+memory is unreffed, the new is reffed).
+
+Either @new_memory or the #GstMemory pointed to by @old_memory may be %NULL.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">%TRUE when @old_memory was different from @new_memory.</doc>
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_memory" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a pointer to
+    a #GstMemory to be replaced.</doc>
+            <type name="Memory" c:type="GstMemory**"/>
+          </parameter>
+          <parameter name="new_memory" transfer-ownership="none" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a #GstMemory that will
+    replace the memory pointed to by @old_memory.</doc>
+            <type name="Memory" c:type="GstMemory*"/>
+          </parameter>
+        </parameters>
+      </function>
+      <function name="steal" c:identifier="gst_memory_steal" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Atomically replace the #GstMemory pointed to by @old_memory with %NULL and
+return the original memory.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+        <return-value transfer-ownership="full">
+          <type name="Memory" c:type="GstMemory*"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_memory" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a
+    pointer to a #GstMemory to be stolen.</doc>
+            <type name="Memory" c:type="GstMemory**"/>
+          </parameter>
+        </parameters>
+      </function>
+      <function name="take" c:identifier="gst_memory_take" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Modifies a pointer to a #GstMemory to point to a different #GstMemory. This
+function is similar to gst_memory_replace() except that it takes ownership of
+@new_memory.
+
+Either @new_memory or the #GstMemory pointed to by @old_memory may be %NULL.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">%TRUE if @new_memory was different from @old_memory</doc>
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_memory" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a
+    pointer to a #GstMemory to be stolen.</doc>
+            <type name="Memory" c:type="GstMemory**"/>
+          </parameter>
+          <parameter name="new_memory" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a #GstMemory that will
+    replace the memory pointed to by @old_memory.</doc>
+            <type name="Memory" c:type="GstMemory*"/>
+          </parameter>
+        </parameters>
+      </function>
     </record>
     <callback name="MemoryCopyFunction" c:type="GstMemoryCopyFunction">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.h">Copy @size bytes from @mem starting at @offset and return them wrapped in a
@@ -25841,7 +26488,7 @@ list and structure are transferred to the message.</doc>
           </parameter>
           <parameter name="entry_struct" transfer-ownership="full" nullable="1" allow-none="1">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">structure for the new entry</doc>
-            <type name="Structure" c:type="const GstStructure*"/>
+            <type name="Structure" c:type="GstStructure*"/>
           </parameter>
         </parameters>
       </constructor>
@@ -26329,7 +26976,7 @@ list and structure are transferred to the message.</doc>
           </parameter>
           <parameter name="entry_struct" transfer-ownership="full" nullable="1" allow-none="1">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">structure for the new entry</doc>
-            <type name="Structure" c:type="const GstStructure*"/>
+            <type name="Structure" c:type="GstStructure*"/>
           </parameter>
         </parameters>
       </method>
@@ -26457,6 +27104,45 @@ check the name of a custom message.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">name to check</doc>
             <type name="utf8" c:type="const gchar*"/>
           </parameter>
+        </parameters>
+      </method>
+      <method name="is_writable" c:identifier="gst_message_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">Tests if you can safely modify @message. It is only safe to modify message when
+there is only one owner of the message - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmessage.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="message" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">a #GstMessage</doc>
+            <type name="Message" c:type="const GstMessage*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_message_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">Returns a writable copy of @message.
+
+If there is only one reference count on @message, the caller must be the owner,
+and so this function will return the message object unchanged. If on the other
+hand there is more than one reference on the object, a new message object will
+be returned. The caller's reference on @message will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the message in the argument and refs the message
+that it returns. Don't access the argument after calling this function. See
+also: gst_message_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmessage.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">a writable message which may or may not be the
+    same as @message</doc>
+          <type name="Message" c:type="GstMessage*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="message" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">a #GstMessage</doc>
+            <type name="Message" c:type="GstMessage*"/>
+          </instance-parameter>
         </parameters>
       </method>
       <method name="parse_async_done" c:identifier="gst_message_parse_async_done">
@@ -27178,8 +27864,8 @@ Typical usage of this function might be:
       gst_message_parse_state_changed (msg, &amp;old_state, &amp;new_state, NULL);
       g_print ("Element %s changed state from %s to %s.\n",
           GST_OBJECT_NAME (msg-&gt;src),
-          gst_element_state_get_name (old_state),
-          gst_element_state_get_name (new_state));
+          gst_state_get_name (old_state),
+          gst_state_get_name (new_state));
       break;
     }
     ...
@@ -27824,6 +28510,21 @@ Either @new_message or the #GstMessage pointed to by @old_message may be %NULL.<
           </parameter>
         </parameters>
       </function>
+      <function name="steal" c:identifier="gst_message_steal" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">Atomically replace the #GstMessage pointed to by @old_message with %NULL and
+return the original message.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmessage.h"/>
+        <return-value transfer-ownership="full">
+          <type name="Message" c:type="GstMessage*"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_message" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">pointer to a
+    pointer to a #GstMessage to be stolen.</doc>
+            <type name="Message" c:type="GstMessage**"/>
+          </parameter>
+        </parameters>
+      </function>
       <function name="take" c:identifier="gst_message_take" version="1.16">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">Modifies a pointer to a #GstMessage to point to a different #GstMessage. This
 function is similar to gst_message_replace() except that it takes ownership
@@ -28316,7 +29017,9 @@ not allow to determine that size, @consumed is set to 0.</doc>
           </parameter>
           <parameter name="data" transfer-ownership="none">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmeta.c">serialization data obtained from gst_meta_serialize()</doc>
-            <type name="guint8" c:type="const guint8*"/>
+            <array length="2" zero-terminated="0" c:type="const guint8*">
+              <type name="guint8" c:type="guint8"/>
+            </array>
           </parameter>
           <parameter name="size" transfer-ownership="none">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmeta.c">size of @data</doc>
@@ -28491,6 +29194,61 @@ when a pooled buffer is returned.</doc>
         </parameter>
       </parameters>
     </callback>
+    <class name="MetaFactory" c:symbol-prefix="meta_factory" c:type="GstMetaFactory" version="1.28" parent="PluginFeature" glib:type-name="GstMetaFactory" glib:get-type="gst_meta_factory_get_type" glib:type-struct="MetaFactoryClass">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmetafactory.c">Register a #GstMetaInfo that can be automatically loaded the first time it is
+used.
+
+In general, applications and plugins don't need to use the factory
+beyond registering the meta in a plugin init function. Once that is
+done, the meta is stored in the registry, and ready as soon as the
+registry is loaded.
+
+## Registering a meta for dynamic loading
+
+|[&lt;!-- language="C" --&gt;
+
+static gboolean
+plugin_init (GstPlugin * plugin)
+{
+  return gst_meta_factory_register (plugin, my_meta_get_info());
+}
+]|</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstmetafactory.h"/>
+      <function name="load" c:identifier="gst_meta_factory_load" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmetafactory.c">Loads a previously registered #GstMetaInfo from the registry.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmetafactory.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmetafactory.c">A #GstMetaInfo or NULL if not found</doc>
+          <type name="MetaInfo" c:type="const GstMetaInfo*"/>
+        </return-value>
+        <parameters>
+          <parameter name="factoryname" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmetafactory.c">The name of the #GstMetaInfo to load</doc>
+            <type name="utf8" c:type="const gchar*"/>
+          </parameter>
+        </parameters>
+      </function>
+      <function name="register" c:identifier="gst_meta_factory_register" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmetafactory.c">Registers a new #GstMetaInfo in the registry</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstmetafactory.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <parameter name="plugin" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmetafactory.c">The #GstPlugin to register @meta_info for</doc>
+            <type name="Plugin" c:type="GstPlugin*"/>
+          </parameter>
+          <parameter name="meta_info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmetafactory.c">The #GstMetaInfo to register</doc>
+            <type name="MetaInfo" c:type="const GstMetaInfo*"/>
+          </parameter>
+        </parameters>
+      </function>
+    </class>
+    <record name="MetaFactoryClass" c:type="GstMetaFactoryClass" disguised="1" opaque="1" glib:is-gtype-struct-for="MetaFactory">
+      <source-position filename="../subprojects/gstreamer/gst/gstmetafactory.h"/>
+    </record>
     <bitfield name="MetaFlags" glib:type-name="GstMetaFlags" glib:get-type="gst_meta_flags_get_type" c:type="GstMetaFlags">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmeta.h">Extra metadata flags.</doc>
       <member name="none" value="0" c:identifier="GST_META_FLAG_NONE" glib:nick="none" glib:name="GST_META_FLAG_NONE">
@@ -32820,11 +33578,11 @@ MT safe.</doc>
         </return-value>
         <parameters>
           <instance-parameter name="pad" transfer-ownership="none">
-            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPad to push the event to.</doc>
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">the #GstPad that will push the event.</doc>
             <type name="Pad" c:type="GstPad*"/>
           </instance-parameter>
           <parameter name="event" transfer-ownership="full">
-            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">the #GstEvent to send to the pad.</doc>
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">the #GstEvent to push out of the pad.</doc>
             <type name="Event" c:type="GstEvent*"/>
           </parameter>
         </parameters>
@@ -34407,6 +35165,45 @@ The callback is allowed to modify the data pointer in @info.</doc>
           </instance-parameter>
         </parameters>
       </method>
+      <method name="get_flow_return" c:identifier="gst_pad_probe_info_get_flow_return" version="1.28">
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">The #GstFlowReturn from the probe</doc>
+          <type name="FlowReturn" c:type="GstFlowReturn"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="get_id" c:identifier="gst_pad_probe_info_get_id" version="1.28">
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">The probe ID from the probe</doc>
+          <type name="gulong" c:type="gulong"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="get_offset" c:identifier="gst_pad_probe_info_get_offset" version="1.28">
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">The offset from the probe</doc>
+          <type name="guint64" c:type="guint64"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="get_query" c:identifier="gst_pad_probe_info_get_query">
         <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
         <return-value transfer-ownership="none" nullable="1">
@@ -34418,6 +35215,100 @@ The callback is allowed to modify the data pointer in @info.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
             <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
           </instance-parameter>
+        </parameters>
+      </method>
+      <method name="get_size" c:identifier="gst_pad_probe_info_get_size" version="1.28">
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">The size from the probe</doc>
+          <type name="gsize" c:type="gsize"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="get_type" c:identifier="gst_pad_probe_info_get_type" version="1.28">
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">The #GstPadProbeType from the probe</doc>
+          <type name="PadProbeType" c:type="GstPadProbeType"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="set_buffer" c:identifier="gst_pad_probe_info_set_buffer" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">Updates @info with @buffer or %NULL.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <type name="none" c:type="void"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+          <parameter name="buffer" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstBuffer</doc>
+            <type name="Buffer" c:type="GstBuffer*"/>
+          </parameter>
+        </parameters>
+      </method>
+      <method name="set_buffer_list" c:identifier="gst_pad_probe_info_set_buffer_list" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">Updates @info with @list or %NULL.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <type name="none" c:type="void"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+          <parameter name="list" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstBufferList</doc>
+            <type name="BufferList" c:type="GstBufferList*"/>
+          </parameter>
+        </parameters>
+      </method>
+      <method name="set_event" c:identifier="gst_pad_probe_info_set_event" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">Updates @info with @event or %NULL.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <type name="none" c:type="void"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+          <parameter name="event" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstEvent</doc>
+            <type name="Event" c:type="GstEvent*"/>
+          </parameter>
+        </parameters>
+      </method>
+      <method name="set_flow_return" c:identifier="gst_pad_probe_info_set_flow_return" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">Updates @info with @flow_ret.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstpad.h"/>
+        <return-value transfer-ownership="none">
+          <type name="none" c:type="void"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="info" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">a #GstPadProbeInfo</doc>
+            <type name="PadProbeInfo" c:type="GstPadProbeInfo*"/>
+          </instance-parameter>
+          <parameter name="flow_ret" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstpad.c">A #GstFlowReturn</doc>
+            <type name="FlowReturn" c:type="GstFlowReturn"/>
+          </parameter>
         </parameters>
       </method>
     </record>
@@ -38757,6 +39648,45 @@ query scheduling flags.</doc>
           </parameter>
         </parameters>
       </method>
+      <method name="is_writable" c:identifier="gst_query_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">Tests if you can safely modify @query. It is only safe to modify query when
+there is only one owner of the query - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstquery.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="query" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">a #GstQuery</doc>
+            <type name="Query" c:type="const GstQuery*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_query_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">Returns a writable copy of @query.
+
+If there is only one reference count on @query, the caller must be the owner,
+and so this function will return the query object unchanged. If on the other
+hand there is more than one reference on the object, a new query object will
+be returned. The caller's reference on @query will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the query in the argument and refs the query
+that it returns. Don't access the argument after calling this function. See
+also: gst_query_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstquery.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">a writable query which may or may not be the
+    same as @query</doc>
+          <type name="Query" c:type="GstQuery*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="query" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">a #GstQuery</doc>
+            <type name="Query" c:type="GstQuery*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
       <method name="parse_accept_caps" c:identifier="gst_query_parse_accept_caps">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">Get the caps from @query. The caps remains valid as long as @query remains
 valid.</doc>
@@ -40079,6 +41009,21 @@ Either @new_query or the #GstQuery pointed to by @old_query may be %NULL.</doc>
           </parameter>
         </parameters>
       </function>
+      <function name="steal" c:identifier="gst_query_steal" version="1.28" introspectable="0">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">Atomically replace the #GstQuery pointed to by @old_query with %NULL and
+return the original query.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstquery.h"/>
+        <return-value transfer-ownership="full">
+          <type name="Query" c:type="GstQuery*"/>
+        </return-value>
+        <parameters>
+          <parameter name="old_query" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">pointer to a
+    pointer to a #GstQuery to be stolen.</doc>
+            <type name="Query" c:type="GstQuery**"/>
+          </parameter>
+        </parameters>
+      </function>
       <function name="take" c:identifier="gst_query_take" version="1.16">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">Modifies a pointer to a #GstQuery to point to a different #GstQuery. This
 function is similar to gst_query_replace() except that it takes ownership of
@@ -40524,7 +41469,14 @@ references would be
    the local clock.
 
 Since 1.24 it can be serialized using gst_meta_serialize() and
-gst_meta_deserialize().</doc>
+gst_meta_deserialize().
+
+Since 1.28 additional information about the timestamp can be provided via the
+optional @info structure. This should only be used for information about the
+timestamp and not for information about the clock source. The latter should
+be stored in the @reference instead.
+
+Interpretation of the fields of @info depends on the @reference.</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
       <field name="parent" writable="1">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">the parent #GstMeta structure</doc>
@@ -40541,6 +41493,10 @@ gst_meta_deserialize().</doc>
       <field name="duration" writable="1">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">duration, or %GST_CLOCK_TIME_NONE</doc>
         <type name="ClockTime" c:type="GstClockTime"/>
+      </field>
+      <field name="info" version="1.28" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">Additional information about the timestamp.</doc>
+        <type name="Structure" c:type="GstStructure*"/>
       </field>
       <function name="get_info" c:identifier="gst_reference_timestamp_meta_get_info" version="1.14">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Gets the global #GstMetaInfo describing the #GstReferenceTimestampMeta meta.</doc>
@@ -41547,7 +42503,18 @@ strings.</doc>
     </function-macro>
     <record name="Sample" c:type="GstSample" opaque="1" glib:type-name="GstSample" glib:get-type="gst_sample_get_type" c:symbol-prefix="sample">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">A #GstSample is a small object containing data, a type, timing and
-extra arbitrary information.</doc>
+extra arbitrary information.
+
+{{ PY.md }}
+
+The Sample objects automatically inherit from #GstMiniObject.
+
+Following GStreamer's copy-on-write semantics: if you need
+to modify a sample that might be shared, call
+[Gst.MiniObject.make_writable](gstminiobject.html#gst-miniobject-make-writable)
+first to ensure you have a writable copy.
+
+{{ END_LANG.md }}</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstsample.h"/>
       <constructor name="new" c:identifier="gst_sample_new">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">Create a new #GstSample with the provided details.
@@ -41670,6 +42637,49 @@ copy of the data the source sample contains.</doc>
         <parameters>
           <instance-parameter name="sample" transfer-ownership="none">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">a #GstSample</doc>
+            <type name="Sample" c:type="GstSample*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="is_writable" c:identifier="gst_sample_is_writable" version="1.16">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">Tests if you can safely set the buffer and / or buffer list of @sample.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstsample.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="sample" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">A #GstSample</doc>
+            <type name="Sample" c:type="const GstSample*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_sample_make_writable" version="1.16">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">Returns a writable copy of @sample. If the source sample is
+already writable, this will simply return the same sample.
+
+Use this function to ensure that a sample can be safely modified before
+making changes to it, for example before calling gst_sample_set_buffer()
+
+If the reference count of the source sample @sample is exactly one, the caller
+is the sole owner and this function will return the sample object unchanged.
+
+If there is more than one reference on the object, a copy will be made using
+gst_sample_copy(). The passed-in @sample will be unreffed in that case, and the
+caller will now own a reference to the new returned sample object.
+
+In short, this function unrefs the sample in the argument and refs the sample
+that it returns. Don't access the argument after calling this function unless
+you have an additional reference to it.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstsample.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">a writable sample which may or may not be the
+    same as @sample</doc>
+          <type name="Sample" c:type="GstSample*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="sample" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.c">A #GstSample</doc>
             <type name="Sample" c:type="GstSample*"/>
           </instance-parameter>
         </parameters>
@@ -42808,6 +43818,20 @@ gst_element_set_state() and checked using gst_element_get_state().</doc>
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstelement.h">the element is PLAYING, the #GstClock is running and
                          the data is flowing.</doc>
       </member>
+      <function name="get_name" c:identifier="gst_state_get_name" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Gets a string representing the given state.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstutils.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a string with the name of the state.</doc>
+          <type name="utf8" c:type="const gchar*"/>
+        </return-value>
+        <parameters>
+          <parameter name="state" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a #GstState to get the name of.</doc>
+            <type name="State" c:type="GstState"/>
+          </parameter>
+        </parameters>
+      </function>
     </enumeration>
     <enumeration name="StateChange" glib:type-name="GstStateChange" glib:get-type="gst_state_change_get_type" c:type="GstStateChange">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstelement.h">These are the different state changes an element goes through.
@@ -42928,6 +43952,21 @@ gst_element_set_state(). Only @GST_STATE_CHANGE_FAILURE is a real failure.</doc>
                               cannot produce data in %GST_STATE_PAUSED.
                               This typically happens with live sources.</doc>
       </member>
+      <function name="get_name" c:identifier="gst_state_change_return_get_name" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Gets a string representing the given state change result.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gstutils.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a string with the name of the state
+   result.</doc>
+          <type name="utf8" c:type="const gchar*"/>
+        </return-value>
+        <parameters>
+          <parameter name="state_ret" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a #GstStateChangeReturn to get the name of.</doc>
+            <type name="StateChangeReturn" c:type="GstStateChangeReturn"/>
+          </parameter>
+        </parameters>
+      </function>
     </enumeration>
     <record name="StaticCaps" c:type="GstStaticCaps">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.h">Data structure to initialize #GstCaps from a string description usually
@@ -43620,11 +44659,21 @@ gst_structure_set().
 Field values can be retrieved with gst_structure_get_value() or the more
 convenient gst_structure_get_*() functions.
 
+{{ C+JS_FALLBACK.md }}
+
 Fields can be removed with gst_structure_remove_field() or
 gst_structure_remove_fields().
 
 Strings in structures must be ASCII or UTF-8 encoded. Other encodings are not
 allowed. Strings may be %NULL however.
+
+{{ END_LANG.md }}
+
+{{ PY.md }}
+
+Fields can be removed with `del struct[key]` or `struct.remove_field(key)`.
+
+{{ END_LANG.md }}
 
 ## The serialization format
 
@@ -43661,15 +44710,15 @@ values are explicitly typed.
 
 Some types have special delimiters:
 
-- [GstValueArray](GST_TYPE_ARRAY) are inside "less and greater than" (`&lt;` and
+- #GstValueArray are inside "less and greater than" (`&lt;` and
   `&gt;`). For example `a-structure, array=&lt;1, 2, 3&gt;
 - Ranges are inside brackets (`[` and `]`). For example `a-structure,
   range=[1, 6, 2]` 1 being the min value, 6 the maximum and 2 the step. To
-  specify a #GST_TYPE_INT64_RANGE you need to explicitly specify it like:
+  specify a #GstInt64Range you need to explicitly specify it like:
   `a-structure, a-int64-range=(gint64) [1, 5]`
-- [GstValueList](GST_TYPE_LIST) are inside curly brackets (`{` and `}`).
+- #GstValueList are inside curly brackets (`{` and `}`).
   For example `a-structure, list={1, 2, 3}`
-- [GStrv](G_TYPE_STRV) are inside "less and greater than" (`&lt;` and
+- #GStrv are inside "less and greater than" (`&lt;` and
   `&gt;`) and each string is double-quoted.
   For example `a-structure, strv=(GStrv)&lt;"foo", "bar"&gt;`. Since 1.26.0.
 
@@ -44370,7 +45419,7 @@ release with either g_free() or the suitable function for the boxed type.</doc>
       </method>
       <method name="get_array" c:identifier="gst_structure_get_array" version="1.12">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">This is useful in language bindings where unknown #GValue types are not
-supported. This function will convert the %GST_TYPE_ARRAY into a newly
+supported. This function will convert the #GstValueArray into a newly
 allocated #GValueArray and return it through @array. Be aware that this is
 slower then getting the #GValue directly.</doc>
         <source-position filename="../subprojects/gstreamer/gst/gststructure.h"/>
@@ -44418,6 +45467,32 @@ function returns %FALSE.</doc>
           <parameter name="value" direction="out" caller-allocates="0" transfer-ownership="full">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">a pointer to a #gboolean to set</doc>
             <type name="gboolean" c:type="gboolean*"/>
+          </parameter>
+        </parameters>
+      </method>
+      <method name="get_caps" c:identifier="gst_structure_get_caps" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">Set pointer pointed by @caps to the address of the value of type caps
+correspondind to field with fieldname @fieldname. Caller is responsible
+for making sure the field exists and has the correct type.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gststructure.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">%TRUE if could be set correctly. If there was no field with
+@fieldname or the existing field did not contain a caps, this function return
+%FALSE.</doc>
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="structure" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">a #GstStructure</doc>
+            <type name="Structure" c:type="const GstStructure*"/>
+          </instance-parameter>
+          <parameter name="fieldname" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">the name of the field</doc>
+            <type name="utf8" c:type="const gchar*"/>
+          </parameter>
+          <parameter name="caps" direction="out" caller-allocates="0" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">a pointer to a pointer on caps</doc>
+            <type name="Caps" c:type="const GstCaps**"/>
           </parameter>
         </parameters>
       </method>
@@ -45806,9 +46881,9 @@ Variable arguments should be in the form field name, field type
       </method>
       <method name="set_array" c:identifier="gst_structure_set_array" version="1.12">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">This is useful in language bindings where unknown GValue types are not
-supported. This function will convert a @array to %GST_TYPE_ARRAY and set
+supported. This function will convert a @array to #GstValueArray and set
 the field specified by @fieldname.  Be aware that this is slower then using
-%GST_TYPE_ARRAY in a #GValue directly.</doc>
+#GstValueArray in a #GValue directly.</doc>
         <source-position filename="../subprojects/gstreamer/gst/gststructure.h"/>
         <return-value transfer-ownership="none">
           <type name="none" c:type="void"/>
@@ -45830,7 +46905,7 @@ the field specified by @fieldname.  Be aware that this is slower then using
       </method>
       <method name="set_list" c:identifier="gst_structure_set_list" version="1.12">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">This is useful in language bindings where unknown GValue types are not
-supported. This function will convert a @array to %GST_TYPE_LIST and set
+supported. This function will convert a @array to #GstValueList and set
 the field specified by @fieldname. Be aware that this is slower then using
 %GST_TYPE_LIST in a #GValue directly.</doc>
         <source-position filename="../subprojects/gstreamer/gst/gststructure.h"/>
@@ -45912,7 +46987,7 @@ to be a static string.</doc>
           </parameter>
         </parameters>
       </method>
-      <method name="set_parent_refcount" c:identifier="gst_structure_set_parent_refcount">
+      <method name="set_parent_refcount" c:identifier="gst_structure_set_parent_refcount" introspectable="0">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">Sets the parent_refcount field of #GstStructure. This field is used to
 determine whether a structure is mutable or not. This function should only be
 called by code implementing parent objects of #GstStructure, as described in
@@ -45927,9 +47002,9 @@ the MT Refcounting section of the design documents.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">a #GstStructure</doc>
             <type name="Structure" c:type="GstStructure*"/>
           </instance-parameter>
-          <parameter name="refcount" transfer-ownership="none">
+          <parameter name="refcount" transfer-ownership="none" nullable="1" allow-none="1">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">a pointer to the parent's refcount</doc>
-            <type name="gint" c:type="gint*"/>
+            <type name="gpointer" c:type="gint*"/>
           </parameter>
         </parameters>
       </method>
@@ -46008,7 +47083,13 @@ lifetime of the process, e.g. has to be a static string.</doc>
       <method name="set_value" c:identifier="gst_structure_set_value">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gststructure.c">Sets the field with the given name @field to @value.  If the field
 does not exist, it is created.  If the field exists, the previous
-value is replaced and freed.</doc>
+value is replaced and freed.
+
+{{ PY.md }}
+
+Raises `Gst.NotWritableStructure`
+
+{{ END_LANG.md }}</doc>
         <source-position filename="../subprojects/gstreamer/gst/gststructure.h"/>
         <return-value transfer-ownership="none">
           <type name="none" c:type="void"/>
@@ -47481,11 +48562,49 @@ not modify the tag list.</doc>
         </parameter>
       </parameters>
     </callback>
-    <record name="TagList" c:type="GstTagList" glib:type-name="GstTagList" glib:get-type="gst_tag_list_get_type" c:symbol-prefix="tag_list">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">List of tags and values used to describe media metadata.
+    <record name="TagList" c:type="GstTagList" version="1.24" glib:type-name="GstTagList" glib:get-type="gst_tag_list_get_type" c:symbol-prefix="tag_list">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">{{ C+JS_FALLBACK.md }}
+List of tags and values used to describe media metadata.
 
 Strings in structures must be ASCII or UTF-8 encoded. Other encodings are
-not allowed. Strings must not be empty or %NULL.</doc>
+not allowed. Strings must not be empty or %NULL.
+
+{{ END_LANG.md }}
+
+
+{{ PY.md }}
+
+List of tags and values used to describe media metadata.
+
+**Dictionary-like access**: TagList supports Python's container protocols, allowing dictionary-style access
+to tags using `[]` notation, `len()`, and iteration with `.keys()`.
+
+##### Example:
+
+``` python
+taglist = Gst.TagList()
+
+# Dictionary-style assignment and access
+taglist["title"] = "My Song"
+taglist["artist"] = "Artist Name"
+
+# Use standard Python functions
+print(len(taglist))  # Get number of tags
+print(taglist["title"])  # Access by key
+
+# Iterate over tag names
+for tag_name in taglist.keys():
+    print(f"{tag_name}: {taglist[tag_name]}")
+```
+
+The TagList objects automatically inherit from #GstMiniObject.
+
+Following GStreamer's copy-on-write semantics: if you need
+to modify a taglist that might be shared, call
+[Gst.MiniObject.make_writable](gstminiobject.html#gst-miniobject-make-writable)
+first to ensure you have a writable copy.
+
+{{ END_LANG.md }}</doc>
       <source-position filename="../subprojects/gstreamer/gst/gsttaglist.h"/>
       <field name="mini_object" writable="1">
         <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.h">the parent type</doc>
@@ -48507,6 +49626,45 @@ list.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">a #GstTagList.</doc>
             <type name="TagList" c:type="const GstTagList*"/>
           </parameter>
+        </parameters>
+      </method>
+      <method name="is_writable" c:identifier="gst_tag_list_is_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">Tests if you can safely modify @taglist. It is only safe to modify taglist when
+there is only one owner of the taglist - ie, the object is writable.</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gsttaglist.h"/>
+        <return-value transfer-ownership="none">
+          <type name="gboolean" c:type="gboolean"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="taglist" transfer-ownership="none">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">a #GstTagList</doc>
+            <type name="TagList" c:type="const GstTagList*"/>
+          </instance-parameter>
+        </parameters>
+      </method>
+      <method name="make_writable" c:identifier="gst_tag_list_make_writable">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">Returns a writable copy of @taglist.
+
+If there is only one reference count on @taglist, the caller must be the owner,
+and so this function will return the taglist object unchanged. If on the other
+hand there is more than one reference on the object, a new taglist object will
+be returned. The caller's reference on @taglist will be removed, and instead the
+caller will own a reference to the returned object.
+
+In short, this function unrefs the taglist in the argument and refs the taglist
+that it returns. Don't access the argument after calling this function. See
+also: gst_tag_list_ref().</doc>
+        <source-position filename="../subprojects/gstreamer/gst/gsttaglist.h"/>
+        <return-value transfer-ownership="full">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">a writable taglist which may or may not be the
+    same as @taglist</doc>
+          <type name="TagList" c:type="GstTagList*"/>
+        </return-value>
+        <parameters>
+          <instance-parameter name="taglist" transfer-ownership="full">
+            <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.c">a #GstTagList</doc>
+            <type name="TagList" c:type="GstTagList*"/>
+          </instance-parameter>
         </parameters>
       </method>
       <method name="merge" c:identifier="gst_tag_list_merge">
@@ -50860,7 +52018,9 @@ returns and must not be freed.</doc>
         <return-value transfer-ownership="none" nullable="1">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttypefind.c">the
     requested data, or %NULL if that data is not available.</doc>
-          <type name="guint8" c:type="const guint8*"/>
+          <array length="1" zero-terminated="0" c:type="const guint8*">
+            <type name="guint8" c:type="guint8"/>
+          </array>
         </return-value>
         <parameters>
           <instance-parameter name="find" transfer-ownership="none">
@@ -50871,7 +52031,7 @@ returns and must not be freed.</doc>
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttypefind.c">The offset</doc>
             <type name="gint64" c:type="gint64"/>
           </parameter>
-          <parameter name="size" transfer-ownership="none">
+          <parameter name="size" direction="out" caller-allocates="0" transfer-ownership="full">
             <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttypefind.c">The number of bytes to return</doc>
             <type name="guint" c:type="guint"/>
           </parameter>
@@ -52693,7 +53853,7 @@ determine a order for the two provided values.</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstversion.h"/>
       <type name="gint" c:type="gint"/>
     </constant>
-    <constant name="VERSION_MICRO" value="0" c:type="GST_VERSION_MICRO">
+    <constant name="VERSION_MICRO" value="2" c:type="GST_VERSION_MICRO">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstversion.h">The micro version of GStreamer at compile time:</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstversion.h"/>
       <type name="gint" c:type="gint"/>
@@ -53735,17 +54895,6 @@ buffer</doc>
         </parameter>
       </parameters>
     </function-macro>
-    <function-macro name="buffer_is_writable" c:identifier="gst_buffer_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">Tests if you can safely write to a buffer's metadata or its memory array.
-It is only safe to change buffer metadata when the current reference is
-writable, i.e. nobody can see the modifications you will make.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
-      <parameters>
-        <parameter name="buf">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">a #GstBuffer</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
     <function-macro name="buffer_list_add" c:identifier="gst_buffer_list_add" introspectable="0">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Append @b at the end of @l.</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
@@ -53755,26 +54904,6 @@ writable, i.e. nobody can see the modifications you will make.</doc>
         </parameter>
         <parameter name="b">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">a #GstBuffer</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="buffer_list_is_writable" c:identifier="gst_buffer_list_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.h">Tests if you can safely add buffers and groups into a buffer list.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
-      <parameters>
-        <parameter name="list">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.h">a #GstBufferList</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="buffer_list_make_writable" c:identifier="gst_buffer_list_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.h">Makes a writable buffer list from the given buffer list. If the source buffer
-list is already writable, this will simply return the same buffer list. A
-copy will otherwise be made using gst_buffer_list_copy().</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
-      <parameters>
-        <parameter name="list">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.h">a #GstBufferList</doc>
         </parameter>
       </parameters>
     </function-macro>
@@ -53803,6 +54932,21 @@ Either @new_list or the #GstBufferList pointed to by @old_list may be %NULL.</do
         </parameter>
       </parameters>
     </function>
+    <function name="buffer_list_steal" c:identifier="gst_buffer_list_steal" moved-to="BufferList.steal" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Atomically replace the #GstBufferList pointed to by @old_list with %NULL and
+return the original buffer list.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstbufferlist.h"/>
+      <return-value transfer-ownership="full">
+        <type name="BufferList" c:type="GstBufferList*"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_list" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">pointer to a
+    pointer to a #GstBufferList to be stolen.</doc>
+          <type name="BufferList" c:type="GstBufferList**"/>
+        </parameter>
+      </parameters>
+    </function>
     <function name="buffer_list_take" c:identifier="gst_buffer_list_take" moved-to="BufferList.take" version="1.16">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbufferlist.c">Modifies a pointer to a #GstBufferList to point to a different
 #GstBufferList. This function is similar to gst_buffer_list_replace() except
@@ -53825,32 +54969,6 @@ that it takes ownership of @new_list.</doc>
         </parameter>
       </parameters>
     </function>
-    <function-macro name="buffer_make_writable" c:identifier="gst_buffer_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">Returns a writable copy of @buf. If the source buffer is
-already writable, this will simply return the same buffer.
-
-Use this function to ensure that a buffer can be safely modified before
-making changes to it, including changing the metadata such as PTS/DTS.
-
-If the reference count of the source buffer @buf is exactly one, the caller
-is the sole owner and this function will return the buffer object unchanged.
-
-If there is more than one reference on the object, a copy will be made using
-gst_buffer_copy(). The passed-in @buf will be unreffed in that case, and the
-caller will now own a reference to the new returned buffer object. Note
-that this just copies the buffer structure itself, the underlying memory is
-not copied if it can be shared amongst multiple buffers.
-
-In short, this function unrefs the buf in the argument and refs the buffer
-that it returns. Don't access the argument after calling this function unless
-you have an additional reference to it.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
-      <parameters>
-        <parameter name="buf">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.h">a #GstBuffer</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
     <function-macro name="buffer_new_and_alloc" c:identifier="gst_buffer_new_and_alloc" introspectable="0">
       <source-position filename="../subprojects/gstreamer/gst/gstcompat.h"/>
       <parameters>
@@ -53883,6 +55001,45 @@ Either @nbuf or the #GstBuffer pointed to by @obuf may be %NULL.</doc>
         </parameter>
       </parameters>
     </function>
+    <function name="buffer_steal" c:identifier="gst_buffer_steal" moved-to="Buffer.steal" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Atomically replace the #GstBuffer pointed to by @old_buffer with %NULL and
+return the original buffer.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
+      <return-value transfer-ownership="full">
+        <type name="Buffer" c:type="GstBuffer*"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_buffer" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">pointer to a
+    pointer to a #GstBuffer to be stolen.</doc>
+          <type name="Buffer" c:type="GstBuffer**"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="buffer_take" c:identifier="gst_buffer_take" moved-to="Buffer.take" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">Modifies a pointer to a #GstBuffer to point to a different #GstBuffer. This
+function is similar to gst_buffer_replace() except that it takes ownership of
+@new_buffer.
+
+Either @new_buffer or the #GstBuffer pointed to by @old_buffer may be %NULL.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstbuffer.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">%TRUE if @new_buffer was different from @old_buffer</doc>
+        <type name="gboolean" c:type="gboolean"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_buffer" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">pointer to a
+    pointer to a #GstBuffer to be stolen.</doc>
+          <type name="Buffer" c:type="GstBuffer**"/>
+        </parameter>
+        <parameter name="new_buffer" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstbuffer.c">pointer to a #GstBuffer that will
+    replace the buffer pointed to by @old_buffer.</doc>
+          <type name="Buffer" c:type="GstBuffer*"/>
+        </parameter>
+      </parameters>
+    </function>
     <function name="calculate_linear_regression" c:identifier="gst_calculate_linear_regression" version="1.12" introspectable="0">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Calculates the linear regression of the values @xy and places the
 result in @m_num, @m_denom, @b and @xbase, representing the function
@@ -53908,7 +55065,9 @@ amount of memory allocated as @xy, i.e. 2*n*sizeof(GstClockTime).
       <parameters>
         <parameter name="xy" transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Pairs of (x,y) values</doc>
-          <type name="ClockTime" c:type="const GstClockTime*"/>
+          <array zero-terminated="0" c:type="const GstClockTime*">
+            <type name="ClockTime" c:type="GstClockTime"/>
+          </array>
         </parameter>
         <parameter name="temp" transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Temporary scratch space used by the function</doc>
@@ -53972,35 +55131,6 @@ when there were nested #GstCaps / #GstStructure deeper than one level.</doc>
         </parameter>
       </parameters>
     </function>
-    <function-macro name="caps_is_writable" c:identifier="gst_caps_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.h">Tests if you can safely modify @caps. It is only safe to modify caps when
-there is only one owner of the caps - ie, the object is writable.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstcaps.h"/>
-      <parameters>
-        <parameter name="caps">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.h">a #GstCaps</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="caps_make_writable" c:identifier="gst_caps_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.h">Returns a writable copy of @caps.
-
-If there is only one reference count on @caps, the caller must be the owner,
-and so this function will return the caps object unchanged. If on the other
-hand there is more than one reference on the object, a new caps object will
-be returned. The caller's reference on @caps will be removed, and instead the
-caller will own a reference to the returned object.
-
-In short, this function unrefs the caps in the argument and refs the caps
-that it returns. Don't access the argument after calling this function. See
-also: gst_caps_ref().</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstcaps.h"/>
-      <parameters>
-        <parameter name="caps">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.h">a #GstCaps</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
     <function name="caps_replace" c:identifier="gst_caps_replace" moved-to="Caps.replace" introspectable="0">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">Modifies a pointer to a #GstCaps to point to a different #GstCaps. The
 modification is done atomically (so this is useful for ensuring thread safety
@@ -54023,6 +55153,21 @@ Either @new_caps or the #GstCaps pointed to by @old_caps may be %NULL.</doc>
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">pointer to a #GstCaps that will
     replace the caps pointed to by @old_caps.</doc>
           <type name="Caps" c:type="GstCaps*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="caps_steal" c:identifier="gst_caps_steal" moved-to="Caps.steal" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">Atomically replace the #GstCaps pointed to by @old_caps with %NULL and
+return the original caps.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstcaps.h"/>
+      <return-value transfer-ownership="full">
+        <type name="Caps" c:type="GstCaps*"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_caps" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcaps.c">pointer to a
+    pointer to a #GstCaps to be stolen.</doc>
+          <type name="Caps" c:type="GstCaps**"/>
         </parameter>
       </parameters>
     </function>
@@ -54312,26 +55457,6 @@ reference count of the uri is decreased and the pointer is set to %NULL.</doc>
         </parameter>
       </parameters>
     </function>
-    <function-macro name="context_is_writable" c:identifier="gst_context_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.h">Tests if you can safely write into a context's structure or validly
-modify the seqnum and timestamp fields.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstcontext.h"/>
-      <parameters>
-        <parameter name="context">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.h">a #GstContext</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="context_make_writable" c:identifier="gst_context_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.h">Checks if a context is writable. If not, a writable copy is made and
-returned.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstcontext.h"/>
-      <parameters>
-        <parameter name="context">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.h">the context to make writable</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
     <function name="context_replace" c:identifier="gst_context_replace" moved-to="Context.replace" version="1.2">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstcontext.c">Modifies a pointer to a #GstContext to point to a different #GstContext. The
 modification is done atomically (so this is useful for ensuring thread safety
@@ -55550,27 +56675,6 @@ as well.</doc>
         </parameter>
       </parameters>
     </function>
-    <function-macro name="event_is_writable" c:identifier="gst_event_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.h">Tests if you can safely write data into a event's structure or validly
-modify the seqnum and timestamp field.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstevent.h"/>
-      <parameters>
-        <parameter name="ev">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.h">a #GstEvent</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="event_make_writable" c:identifier="gst_event_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.h">Makes a writable event from the given event. If the source event is
-already writable, this will simply return the same event. A copy will
-otherwise be made using gst_event_copy().</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstevent.h"/>
-      <parameters>
-        <parameter name="ev">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.h">a #GstEvent</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
     <function name="event_replace" c:identifier="gst_event_replace" moved-to="Event.replace" introspectable="0">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstevent.c">Modifies a pointer to a #GstEvent to point to a different #GstEvent. The
 modification is done atomically (so this is useful for ensuring thread safety
@@ -56258,11 +57362,11 @@ use gst_init_check() instead.</doc>
         <type name="none" c:type="void"/>
       </return-value>
       <parameters>
-        <parameter name="argc" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+        <parameter name="argc" direction="inout" caller-allocates="0" transfer-ownership="full" optional="1">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gst.c">pointer to application's argc</doc>
           <type name="gint" c:type="int*"/>
         </parameter>
-        <parameter name="argv" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+        <parameter name="argv" direction="inout" caller-allocates="0" transfer-ownership="full" optional="1">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gst.c">pointer to application's argv</doc>
           <array length="0" zero-terminated="0" c:type="char***">
             <type name="utf8" c:type="char**"/>
@@ -56283,11 +57387,11 @@ use gst_init() instead.</doc>
         <type name="gboolean" c:type="gboolean"/>
       </return-value>
       <parameters>
-        <parameter name="argc" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+        <parameter name="argc" direction="inout" caller-allocates="0" transfer-ownership="full" optional="1">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gst.c">pointer to application's argc</doc>
           <type name="gint" c:type="int*"/>
         </parameter>
-        <parameter name="argv" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+        <parameter name="argv" direction="inout" caller-allocates="0" transfer-ownership="full" optional="1">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gst.c">pointer to application's argv</doc>
           <array length="0" zero-terminated="0" c:type="char***">
             <type name="utf8" c:type="char**"/>
@@ -56378,13 +57482,6 @@ debug category and flags.</doc>
         </parameter>
       </parameters>
     </function>
-    <function-macro name="memory_is_writable" c:identifier="gst_memory_is_writable" introspectable="0">
-      <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
-      <parameters>
-        <parameter name="m">
-        </parameter>
-      </parameters>
-    </function-macro>
     <function-macro name="memory_lock" c:identifier="gst_memory_lock" introspectable="0">
       <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
       <parameters>
@@ -56394,42 +57491,76 @@ debug category and flags.</doc>
         </parameter>
       </parameters>
     </function-macro>
-    <function-macro name="memory_make_writable" c:identifier="gst_memory_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.h">Returns a writable copy of @m. If the source memory is
-already writable, this will simply return the same memory.</doc>
+    <function name="memory_replace" c:identifier="gst_memory_replace" moved-to="Memory.replace" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Modifies a pointer to a #GstMemory to point to a different #GstMemory. The
+modification is done atomically (so this is useful for ensuring thread safety
+in some cases), and the reference counts are updated appropriately (the old
+memory is unreffed, the new is reffed).
+
+Either @new_memory or the #GstMemory pointed to by @old_memory may be %NULL.</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">%TRUE when @old_memory was different from @new_memory.</doc>
+        <type name="gboolean" c:type="gboolean"/>
+      </return-value>
       <parameters>
-        <parameter name="m">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.h">a #GstMemory</doc>
+        <parameter name="old_memory" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a pointer to
+    a #GstMemory to be replaced.</doc>
+          <type name="Memory" c:type="GstMemory**"/>
+        </parameter>
+        <parameter name="new_memory" transfer-ownership="none" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a #GstMemory that will
+    replace the memory pointed to by @old_memory.</doc>
+          <type name="Memory" c:type="GstMemory*"/>
         </parameter>
       </parameters>
-    </function-macro>
+    </function>
+    <function name="memory_steal" c:identifier="gst_memory_steal" moved-to="Memory.steal" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Atomically replace the #GstMemory pointed to by @old_memory with %NULL and
+return the original memory.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+      <return-value transfer-ownership="full">
+        <type name="Memory" c:type="GstMemory*"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_memory" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a
+    pointer to a #GstMemory to be stolen.</doc>
+          <type name="Memory" c:type="GstMemory**"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="memory_take" c:identifier="gst_memory_take" moved-to="Memory.take" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">Modifies a pointer to a #GstMemory to point to a different #GstMemory. This
+function is similar to gst_memory_replace() except that it takes ownership of
+@new_memory.
+
+Either @new_memory or the #GstMemory pointed to by @old_memory may be %NULL.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">%TRUE if @new_memory was different from @old_memory</doc>
+        <type name="gboolean" c:type="gboolean"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_memory" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a
+    pointer to a #GstMemory to be stolen.</doc>
+          <type name="Memory" c:type="GstMemory**"/>
+        </parameter>
+        <parameter name="new_memory" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmemory.c">pointer to a #GstMemory that will
+    replace the memory pointed to by @old_memory.</doc>
+          <type name="Memory" c:type="GstMemory*"/>
+        </parameter>
+      </parameters>
+    </function>
     <function-macro name="memory_unlock" c:identifier="gst_memory_unlock" introspectable="0">
       <source-position filename="../subprojects/gstreamer/gst/gstmemory.h"/>
       <parameters>
         <parameter name="m">
         </parameter>
         <parameter name="f">
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="message_is_writable" c:identifier="gst_message_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.h">Tests if you can safely write into a message's structure or validly
-modify the seqnum and timestamp fields.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstmessage.h"/>
-      <parameters>
-        <parameter name="msg">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.h">a #GstMessage</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="message_make_writable" c:identifier="gst_message_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.h">Checks if a message is writable. If not, a writable copy is made and
-returned.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstmessage.h"/>
-      <parameters>
-        <parameter name="msg">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.h">the message to make writable</doc>
         </parameter>
       </parameters>
     </function-macro>
@@ -56477,6 +57608,21 @@ Either @new_message or the #GstMessage pointed to by @old_message may be %NULL.<
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">pointer to a #GstMessage that will
     replace the message pointed to by @old_message.</doc>
           <type name="Message" c:type="GstMessage*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="message_steal" c:identifier="gst_message_steal" moved-to="Message.steal" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">Atomically replace the #GstMessage pointed to by @old_message with %NULL and
+return the original message.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstmessage.h"/>
+      <return-value transfer-ownership="full">
+        <type name="Message" c:type="GstMessage*"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_message" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmessage.c">pointer to a
+    pointer to a #GstMessage to be stolen.</doc>
+          <type name="Message" c:type="GstMessage**"/>
         </parameter>
       </parameters>
     </function>
@@ -56674,7 +57820,9 @@ not allow to determine that size, @consumed is set to 0.</doc>
         </parameter>
         <parameter name="data" transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmeta.c">serialization data obtained from gst_meta_serialize()</doc>
-          <type name="guint8" c:type="const guint8*"/>
+          <array length="2" zero-terminated="0" c:type="const guint8*">
+            <type name="guint8" c:type="guint8"/>
+          </array>
         </parameter>
         <parameter name="size" transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstmeta.c">size of @data</doc>
@@ -57655,24 +58803,6 @@ checked.</doc>
         </parameter>
       </parameters>
     </function>
-    <function-macro name="query_is_writable" c:identifier="gst_query_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.h">Tests if you can safely write data into a query's structure.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstquery.h"/>
-      <parameters>
-        <parameter name="q">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.h">a #GstQuery</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="query_make_writable" c:identifier="gst_query_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.h">Makes a writable query from the given query.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstquery.h"/>
-      <parameters>
-        <parameter name="q">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.h">a #GstQuery to make writable</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
     <function name="query_replace" c:identifier="gst_query_replace" moved-to="Query.replace" introspectable="0">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">Modifies a pointer to a #GstQuery to point to a different #GstQuery. The
 modification is done atomically (so this is useful for ensuring thread safety
@@ -57695,6 +58825,21 @@ Either @new_query or the #GstQuery pointed to by @old_query may be %NULL.</doc>
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">pointer to a #GstQuery that will
     replace the query pointed to by @old_query.</doc>
           <type name="Query" c:type="GstQuery*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="query_steal" c:identifier="gst_query_steal" moved-to="Query.steal" version="1.28" introspectable="0">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">Atomically replace the #GstQuery pointed to by @old_query with %NULL and
+return the original query.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstquery.h"/>
+      <return-value transfer-ownership="full">
+        <type name="Query" c:type="GstQuery*"/>
+      </return-value>
+      <parameters>
+        <parameter name="old_query" direction="inout" caller-allocates="0" transfer-ownership="full" nullable="1" allow-none="1">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstquery.c">pointer to a
+    pointer to a #GstQuery to be stolen.</doc>
+          <type name="Query" c:type="GstQuery**"/>
         </parameter>
       </parameters>
     </function>
@@ -57785,39 +58930,6 @@ Either @new_query or the #GstQuery pointed to by @old_query may be %NULL.</doc>
         <type name="GLib.Quark" c:type="GQuark"/>
       </return-value>
     </function>
-    <function-macro name="sample_is_writable" c:identifier="gst_sample_is_writable" version="1.16" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.h">Tests if you can safely set the buffer and / or buffer list of @sample.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstsample.h"/>
-      <parameters>
-        <parameter name="sample">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.h">A #GstSample</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="sample_make_writable" c:identifier="gst_sample_make_writable" version="1.16" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.h">Returns a writable copy of @sample. If the source sample is
-already writable, this will simply return the same sample.
-
-Use this function to ensure that a sample can be safely modified before
-making changes to it, for example before calling gst_sample_set_buffer()
-
-If the reference count of the source sample @sample is exactly one, the caller
-is the sole owner and this function will return the sample object unchanged.
-
-If there is more than one reference on the object, a copy will be made using
-gst_sample_copy(). The passed-in @sample will be unreffed in that case, and the
-caller will now own a reference to the new returned sample object.
-
-In short, this function unrefs the sample in the argument and refs the sample
-that it returns. Don't access the argument after calling this function unless
-you have an additional reference to it.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gstsample.h"/>
-      <parameters>
-        <parameter name="sample">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstsample.h">A #GstSample</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
     <function name="segtrap_is_enabled" c:identifier="gst_segtrap_is_enabled">
       <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gst.c">Some functions in the GStreamer core might install a custom SIGSEGV handler
 to better catch and report errors to the application. Currently this feature
@@ -57858,6 +58970,35 @@ the GStreamer core. See gst_segtrap_is_enabled() for more information.</doc>
         <parameter name="transition" transfer-ownership="none">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a #GstStateChange to get the name of.</doc>
           <type name="StateChange" c:type="GstStateChange"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="state_change_return_get_name" c:identifier="gst_state_change_return_get_name" moved-to="StateChangeReturn.get_name" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Gets a string representing the given state change result.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstutils.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a string with the name of the state
+   result.</doc>
+        <type name="utf8" c:type="const gchar*"/>
+      </return-value>
+      <parameters>
+        <parameter name="state_ret" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a #GstStateChangeReturn to get the name of.</doc>
+          <type name="StateChangeReturn" c:type="GstStateChangeReturn"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="state_get_name" c:identifier="gst_state_get_name" moved-to="State.get_name" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Gets a string representing the given state.</doc>
+      <source-position filename="../subprojects/gstreamer/gst/gstutils.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a string with the name of the state.</doc>
+        <type name="utf8" c:type="const gchar*"/>
+      </return-value>
+      <parameters>
+        <parameter name="state" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">a #GstState to get the name of.</doc>
+          <type name="State" c:type="GstState"/>
         </parameter>
       </parameters>
     </function>
@@ -58038,36 +59179,6 @@ You must g_value_unset() the value after use.</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstcompat.h"/>
       <parameters>
         <parameter name="taglist">
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="tag_list_is_writable" c:identifier="gst_tag_list_is_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.h">Tests if you can safely modify @taglist. It is only safe to modify taglist
-when there is only one owner of the taglist - ie, the refcount is 1.</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gsttaglist.h"/>
-      <parameters>
-        <parameter name="taglist">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.h">a #GstTagList</doc>
-        </parameter>
-      </parameters>
-    </function-macro>
-    <function-macro name="tag_list_make_writable" c:identifier="gst_tag_list_make_writable" introspectable="0">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.h">Returns a writable copy of @taglist.
-
-If there is only one reference count on @taglist, the caller must be the
-owner, and so this function will return the taglist object unchanged. If on
-the other hand there is more than one reference on the object, a new taglist
-object will be returned (which will be a copy of @taglist). The caller's
-reference on @taglist will be removed, and instead the caller will own a
-reference to the returned object.
-
-In short, this function unrefs the taglist in the argument and refs the
-taglist that it returns. Don't access the argument after calling this
-function. See also: gst_tag_list_ref().</doc>
-      <source-position filename="../subprojects/gstreamer/gst/gsttaglist.h"/>
-      <parameters>
-        <parameter name="taglist">
-          <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gsttaglist.h">a #GstTagList</doc>
         </parameter>
       </parameters>
     </function-macro>
@@ -59204,11 +60315,11 @@ the simple continued fraction decomposition. Using 8 and 333 for
         <type name="none" c:type="void"/>
       </return-value>
       <parameters>
-        <parameter name="numerator" transfer-ownership="none">
+        <parameter name="numerator" direction="inout" caller-allocates="0" transfer-ownership="full">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">First value as #gint</doc>
           <type name="gint" c:type="gint*"/>
         </parameter>
-        <parameter name="denominator" transfer-ownership="none">
+        <parameter name="denominator" direction="inout" caller-allocates="0" transfer-ownership="full">
           <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstutils.c">Second value as #gint</doc>
           <type name="gint" c:type="gint*"/>
         </parameter>
@@ -59975,10 +61086,12 @@ ranges) value.</doc>
       </parameters>
     </function>
     <function name="value_is_subset" c:identifier="gst_value_is_subset">
-      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstvalue.c">Check that @value1 is a subset of @value2.</doc>
+      <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstvalue.c">Check that @value1 is a subset of @value2. If @value1 and @value2 is are
+fixed value, value1 must be a subset of value2 and not equal to @value2 to
+be a subset of @value2.</doc>
       <source-position filename="../subprojects/gstreamer/gst/gstvalue.h"/>
       <return-value transfer-ownership="none">
-        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstvalue.c">%TRUE is @value1 is a subset of @value2</doc>
+        <doc xml:space="preserve" filename="../subprojects/gstreamer/gst/gstvalue.c">%TRUE is @value1 is a subset, strict subset if both values are  of @value2</doc>
         <type name="gboolean" c:type="gboolean"/>
       </return-value>
       <parameters>

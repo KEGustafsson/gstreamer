@@ -6028,7 +6028,9 @@ gst_rtspsrc_send_keep_alive (GstRTSPSrc * src)
   GST_DEBUG_OBJECT (src, "creating server keep-alive");
 
   /* find a method to use for keep-alive */
-  if (src->methods & GST_RTSP_GET_PARAMETER)
+  if (src->methods & GST_RTSP_SET_PARAMETER)
+    method = GST_RTSP_SET_PARAMETER;
+  else if (src->methods & GST_RTSP_GET_PARAMETER)
     method = GST_RTSP_GET_PARAMETER;
   else
     method = GST_RTSP_OPTIONS;
@@ -6354,6 +6356,19 @@ gst_rtspsrc_loop_interleaved (GstRTSPSrc * src)
         GST_WARNING_OBJECT (src, "ignoring unknown message type %d",
             message.type);
         break;
+    }
+
+    /* In interleaved mode, we expect to receive a continuous stream of data,
+     * but we still need to do keepalives, so even without an GST_RTSP_ETIMEOUT
+     * check the timeout timer */
+    gint64 timeout =
+        gst_rtsp_connection_next_timeout_usec (src->conninfo.connection);
+    if (timeout == 0) {
+      GST_DEBUG_OBJECT (src,
+          "Keepalive timeout expired. Sending keep-alive request");
+      if ((res = gst_rtspsrc_send_keep_alive (src)) == GST_RTSP_EINTR) {
+        goto interrupt;
+      }
     }
   }
   g_assert_not_reached ();
@@ -7246,6 +7261,9 @@ again:
 
 send_error:
   {
+    if (src->busy_cmd == CMD_CLOSE && res == GST_RTSP_EEOF)
+      return res;
+
     gchar *str = gst_rtsp_strresult (res);
 
     if (res != GST_RTSP_EINTR) {
@@ -9279,6 +9297,9 @@ create_request_failed:
   }
 send_error:
   {
+    if (res == GST_RTSP_EEOF)
+      goto close;
+
     gchar *str = gst_rtsp_strresult (res);
 
     gst_rtsp_message_unset (&request);

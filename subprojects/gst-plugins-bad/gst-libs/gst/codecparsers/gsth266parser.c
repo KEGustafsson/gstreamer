@@ -1513,6 +1513,55 @@ error:
 }
 
 static GstH266ParserResult
+gst_h266_parser_parse_registered_user_data (GstH266Parser * parser,
+    GstH266RegisteredUserData * rud, NalReader * nr, guint payload_size)
+{
+  guint8 *data = NULL;
+  guint i;
+
+  rud->data = NULL;
+  rud->size = 0;
+
+  if (payload_size < 2) {
+    GST_WARNING ("Too small payload size %d", payload_size);
+    return GST_H266_PARSER_BROKEN_DATA;
+  }
+
+  READ_UINT8 (nr, rud->country_code, 8);
+  --payload_size;
+
+  if (rud->country_code == 0xFF) {
+    READ_UINT8 (nr, rud->country_code_extension, 8);
+    --payload_size;
+  } else {
+    rud->country_code_extension = 0;
+  }
+
+  if (payload_size < 1) {
+    GST_WARNING ("No more remaining payload data to store");
+    return GST_H266_PARSER_BROKEN_DATA;
+  }
+
+  data = g_malloc (payload_size);
+  for (i = 0; i < payload_size; ++i) {
+    READ_UINT8 (nr, data[i], 8);
+  }
+
+  GST_MEMDUMP ("SEI user data", data, payload_size);
+
+  rud->data = data;
+  rud->size = payload_size;
+  return GST_H266_PARSER_OK;
+
+error:
+  {
+    GST_WARNING ("error parsing \"Registered User Data\"");
+    g_free (data);
+    return GST_H266_PARSER_ERROR;
+  }
+}
+
+static GstH266ParserResult
 gst_h266_parser_parse_du_info (GstH266DUInfo * dui, NalReader * nr,
     const GstH266BufferingPeriod * bp, guint8 TemporalId)
 {
@@ -1620,6 +1669,10 @@ gst_h266_parser_parse_subpic_level_info (GstH266SubPicLevelInfo * sli,
     READ_UE_MAX (nr, sli->num_subpics_minus1, GST_H266_MAX_SLICES_PER_AU - 1);
 
   READ_UINT8 (nr, sli->max_sublayers_minus1, 3);
+  /* The value of sli_max_sublayers_minus1 shall be equal to
+     vps_max_sublayers_minus1. */
+  CHECK_ALLOWED_MAX (sli->max_sublayers_minus1, GST_H266_MAX_SUBLAYERS - 1);
+
   READ_UINT8 (nr, sli->sublayer_info_present_flag, 1);
 
   while (!nal_reader_is_byte_aligned (nr))
@@ -5813,6 +5866,10 @@ gst_h266_parser_parse_sei_message (GstH266SEIMessage * sei, NalReader * nr,
 
         res = gst_h266_parser_parse_pic_timing (&sei->payload.pic_timing, nr,
             &parser->buffering_period.payload.buffering_period, nal_tid);
+        break;
+      case GST_H266_SEI_REGISTERED_USER_DATA:
+        res = gst_h266_parser_parse_registered_user_data (parser,
+            &sei->payload.registered_user_data, nr, payload_size >> 3);
         break;
       case GST_H266_SEI_DU_INFO:
         if (!parser->last_buffering_period) {

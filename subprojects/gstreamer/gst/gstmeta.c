@@ -48,6 +48,7 @@
 
 #include "gstbuffer.h"
 #include "gstmeta.h"
+#include "gstmetafactory.h"
 #include "gstinfo.h"
 #include "gstutils.h"
 
@@ -59,6 +60,13 @@ GQuark _gst_meta_tag_memory;
 GQuark _gst_meta_tag_memory_reference;
 static GQuark _gst_meta_tags_quark;
 static GQuark _gst_allocation_meta_params_aggregator_quark;
+
+GST_LOG_CONTEXT_STATIC_DEFINE (_gst_meta_ctx_once,
+    GST_LOG_CONTEXT_FLAG_THROTTLE,
+    GST_LOG_CONTEXT_BUILDER_SET_CATEGORY (GST_CAT_META);
+    GST_LOG_CONTEXT_BUILDER_SET_HASH_FLAGS (GST_LOG_CONTEXT_USE_STRING_ARGS);
+    );
+#define GST_META_CTX_ONCE GST_LOG_CONTEXT_LAZY_INIT(_gst_meta_ctx_once)
 
 typedef struct
 {
@@ -824,7 +832,7 @@ gst_meta_serialize_simple (const GstMeta * meta, GByteArray * data)
 /**
  * gst_meta_deserialize:
  * @buffer: a #GstBuffer
- * @data: serialization data obtained from gst_meta_serialize()
+ * @data: (array length=size): serialization data obtained from gst_meta_serialize()
  * @size: size of @data
  * @consumed: (out): total size used by this meta, could be less than @size
  *
@@ -871,9 +879,12 @@ gst_meta_deserialize (GstBuffer * buffer, const guint8 * data, gsize size,
 
   const GstMetaInfo *info = gst_meta_get_info (name);
   if (info == NULL) {
-    GST_CAT_WARNING (GST_CAT_META,
-        "%s does not correspond to a registered meta", name);
-    return NULL;
+    info = gst_meta_factory_load (name);
+    if (info == NULL) {
+      GST_CTX_WARNING (GST_META_CTX_ONCE,
+          "%s does not correspond to a registered meta", name);
+      return NULL;
+    }
   }
 
   if (info->deserialize_func == NULL) {

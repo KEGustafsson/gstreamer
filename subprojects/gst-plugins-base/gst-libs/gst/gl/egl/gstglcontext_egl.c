@@ -28,7 +28,7 @@
  * may need to box it.
  */
 
-#include "gstglcontext_egl.h"
+#include "gstglcontext_egl_private.h"
 
 #include <gst/gl/gl.h>
 #include <gst/gl/gstglcontext_private.h>
@@ -654,7 +654,7 @@ gst_gl_context_egl_choose_config (GstGLContextEGL * egl, GstGLAPI gl_api,
 {
   gboolean create_context;
   EGLint numConfigs;
-  gint i, n;
+  gint i, n GST_UNUSED_ASSERT;
   EGLint config_attrib[20];
   EGLint egl_api = 0;
   EGLBoolean ret = EGL_FALSE;
@@ -1560,23 +1560,31 @@ _print_all_dma_formats (GstGLContext * context, GArray * dma_formats)
     dma_fmt = &g_array_index (dma_formats, GstGLDmaFormat, i);
 
     gst_fmt_str = gst_video_format_to_string
-        (gst_video_dma_drm_fourcc_to_format (dma_fmt->fourcc));
+        (gst_video_dma_drm_format_to_gst_format (dma_fmt->fourcc, 0));
 
-    g_string_append_printf (str, "\n| %-12s |", gst_fmt_str);
+    g_string_append_printf (str, "\n");
 
     if (!dma_fmt->modifiers) {
       fmt_str = gst_video_dma_drm_fourcc_to_string (dma_fmt->fourcc, 0);
+      g_string_append_printf (str, "| %-12s |", gst_fmt_str);
       g_string_append_printf (str, " %-23s |", fmt_str);
       g_string_append_printf (str, " %-13s |\n", "external only");
     } else {
       for (j = 0; j < dma_fmt->modifiers->len; j++) {
+        GstVideoFormat gst_fmt;
         dma_modifier = &g_array_index (dma_fmt->modifiers, GstGLDmaModifier, j);
+
+        gst_fmt = gst_video_dma_drm_format_to_gst_format (dma_fmt->fourcc,
+            dma_modifier->modifier);
+        gst_fmt_str = gst_video_format_to_string (gst_fmt);
+
+        if (gst_fmt == GST_VIDEO_FORMAT_UNKNOWN)
+          g_string_append_printf (str, "|              |");
+        else
+          g_string_append_printf (str, "| %-12s |", gst_fmt_str);
 
         fmt_str = gst_video_dma_drm_fourcc_to_string (dma_fmt->fourcc,
             dma_modifier->modifier);
-
-        if (j > 0)
-          g_string_append_printf (str, "|              |");
 
         g_string_append_printf (str, " %-23s |", fmt_str);
         g_string_append_printf (str, " %-13s |\n", dma_modifier->external_only ?
@@ -1882,6 +1890,58 @@ gst_gl_context_egl_format_supports_modifier (GstGLContext * context,
   }
 #endif
   return FALSE;
+}
+
+/**
+ * gst_gl_context_egl_append_all_drm_formats:
+ * @context: an EGL #GstGLContext
+ * @drm_fromats: a #GPtrArray holding strings
+ * @external_only: set to %TRUE to include external only formats
+ *
+ * Append all fourcc/modifier pair supported for this EGL context. This is
+ * useful when implementating direct dmabuf upload as all the formats can be
+ * processed as RGBA in this case.
+ *
+ * Since 1.28
+ */
+void
+gst_gl_context_egl_append_all_drm_formats (GstGLContext * context,
+    GPtrArray * drm_formats, gboolean include_external)
+{
+#if GST_GL_HAVE_DMABUF
+  GstGLContextEGL *egl;
+
+  g_return_if_fail (GST_IS_GL_CONTEXT_EGL (context));
+
+  if (!gst_gl_context_egl_fetch_dma_formats (context))
+    return;
+
+  egl = GST_GL_CONTEXT_EGL (context);
+
+  GST_OBJECT_LOCK (context);
+  if (!egl->dma_formats)
+    goto beach;
+
+  for (gint i = 0; i < egl->dma_formats->len; i++) {
+    GstGLDmaFormat *format;
+    format = &g_array_index (egl->dma_formats, GstGLDmaFormat, i);
+
+    for (gint j = 0; j < format->modifiers->len; j++) {
+      GstGLDmaModifier *modifier;
+      modifier = &g_array_index (format->modifiers, GstGLDmaModifier, j);
+
+      if (modifier->external_only && !include_external)
+        continue;
+
+      gchar *drm_fmt_str = gst_video_dma_drm_fourcc_to_string (format->fourcc,
+          modifier->modifier);
+      g_ptr_array_add (drm_formats, drm_fmt_str);
+    }
+  }
+
+beach:
+  GST_OBJECT_UNLOCK (context);
+#endif
 }
 
 /**

@@ -244,6 +244,9 @@ _find_master_report_for_src_pad (GstValidatePadMonitor * pad_monitor,
           (pad_monitor)));
 
   iter = gst_pad_iterate_internal_links (target);
+  if (!iter)
+    goto done;
+
   done = FALSE;
   while (!done) {
     GValue value = { 0, };
@@ -272,8 +275,10 @@ _find_master_report_for_src_pad (GstValidatePadMonitor * pad_monitor,
         break;
     }
   }
-  gst_object_unref (target);
   gst_iterator_free (iter);
+
+done:
+  gst_object_unref (target);
 
   return result;
 }
@@ -442,15 +447,15 @@ gst_validate_pad_monitor_check_raw_video_caps_complete (GstValidatePadMonitor *
     monitor, GstStructure * structure)
 {
   _check_field_type (monitor, structure, TRUE, "width", G_TYPE_INT,
-      GST_TYPE_INT_RANGE, 0);
+      GST_TYPE_INT_RANGE, (GType) 0);
   _check_field_type (monitor, structure, TRUE, "height", G_TYPE_INT,
-      GST_TYPE_INT_RANGE, 0);
+      GST_TYPE_INT_RANGE, (GType) 0);
   _check_field_type (monitor, structure, TRUE, "framerate", GST_TYPE_FRACTION,
-      GST_TYPE_FRACTION_RANGE, 0);
+      GST_TYPE_FRACTION_RANGE, (GType) 0);
   _check_field_type (monitor, structure, FALSE, "pixel-aspect-ratio",
-      GST_TYPE_FRACTION, GST_TYPE_FRACTION_RANGE, 0);
+      GST_TYPE_FRACTION, GST_TYPE_FRACTION_RANGE, (GType) 0);
   _check_field_type (monitor, structure, TRUE, "format", G_TYPE_STRING,
-      GST_TYPE_LIST);
+      GST_TYPE_LIST, (GType) 0);
 }
 
 static void
@@ -459,17 +464,17 @@ gst_validate_pad_monitor_check_raw_audio_caps_complete (GstValidatePadMonitor *
 {
   gint channels;
   _check_field_type (monitor, structure, TRUE, "format", G_TYPE_STRING,
-      GST_TYPE_LIST, 0);
+      GST_TYPE_LIST, (GType) 0);
   _check_field_type (monitor, structure, TRUE, "layout", G_TYPE_STRING,
-      GST_TYPE_LIST, 0);
+      GST_TYPE_LIST, (GType) 0);
   _check_field_type (monitor, structure, TRUE, "rate", G_TYPE_INT,
-      GST_TYPE_LIST, GST_TYPE_INT_RANGE, 0);
+      GST_TYPE_LIST, GST_TYPE_INT_RANGE, (GType) 0);
   _check_field_type (monitor, structure, TRUE, "channels", G_TYPE_INT,
-      GST_TYPE_LIST, GST_TYPE_INT_RANGE, 0);
+      GST_TYPE_LIST, GST_TYPE_INT_RANGE, (GType) 0);
   if (gst_structure_get_int (structure, "channels", &channels)) {
     if (channels > 2)
       _check_field_type (monitor, structure, TRUE, "channel-mask",
-          GST_TYPE_BITMASK, GST_TYPE_LIST, 0);
+          GST_TYPE_BITMASK, GST_TYPE_LIST, (GType) 0);
   }
 }
 
@@ -510,6 +515,9 @@ gst_validate_pad_monitor_get_othercaps (GstValidatePadMonitor * monitor,
           (monitor)));
 
   iter = gst_pad_iterate_internal_links (pad);
+  if (!iter)
+    goto done;
+
   done = FALSE;
   while (!done) {
     GValue value = { 0, };
@@ -542,6 +550,7 @@ gst_validate_pad_monitor_get_othercaps (GstValidatePadMonitor * monitor,
   GST_DEBUG_OBJECT (pad, "Otherpad caps: %" GST_PTR_FORMAT, caps);
 
   gst_iterator_free (iter);
+done:
   gst_object_unref (pad);
 
   return caps;
@@ -728,6 +737,9 @@ gst_validate_pad_monitor_transform_caps (GstValidatePadMonitor * monitor,
       GST_PAD (gst_validate_monitor_get_target (GST_VALIDATE_MONITOR
           (monitor)));
   iter = gst_pad_iterate_internal_links (pad);
+  if (!iter)
+    goto done;
+
   done = FALSE;
   while (!done) {
     GValue value = { 0, };
@@ -764,6 +776,7 @@ gst_validate_pad_monitor_transform_caps (GstValidatePadMonitor * monitor,
   gst_iterator_free (iter);
 
   GST_DEBUG_OBJECT (pad, "Transformed caps: %" GST_PTR_FORMAT, othercaps);
+done:
   gst_object_unref (pad);
 
   return othercaps;
@@ -1395,6 +1408,9 @@ gst_validate_pad_monitor_check_aggregated_return (GstValidatePadMonitor *
           (monitor)));
 
   iter = gst_pad_iterate_internal_links (pad);
+  if (!iter)
+    goto done;
+
   done = FALSE;
   while (!done) {
     GValue value = { 0, };
@@ -1563,6 +1579,9 @@ gst_validate_pad_monitor_otherpad_add_pending_field (GstValidatePadMonitor *
   }
 
   iter = gst_pad_iterate_internal_links (pad);
+  if (!iter)
+    goto done;
+
   done = FALSE;
   while (!done) {
     GValue value = { 0, };
@@ -1592,6 +1611,7 @@ gst_validate_pad_monitor_otherpad_add_pending_field (GstValidatePadMonitor *
     }
   }
   gst_iterator_free (iter);
+done:
   gst_object_unref (pad);
 }
 
@@ -2271,22 +2291,33 @@ gst_validate_pad_monitor_check_right_buffer (GstValidatePadMonitor *
     ret = FALSE;
   }
 
-  g_assert (gst_buffer_map (wanted_buf, &wanted_map, GST_MAP_READ));
-  g_assert (gst_buffer_map (buffer, &map, GST_MAP_READ));
-
-  checksum = g_compute_checksum_for_data (G_CHECKSUM_MD5,
-      (const guchar *) map.data, map.size);
-
-  if (g_strcmp0 ((gchar *) wanted_map.data, checksum)) {
+  if (!gst_buffer_map (wanted_buf, &wanted_map, GST_MAP_READ)) {
     GST_VALIDATE_REPORT (pad_monitor, WRONG_BUFFER,
-        "buffer %" GST_PTR_FORMAT " checksum %s different from expected: %s",
-        buffer, checksum, wanted_map.data);
+        "Could not map wanted buffer");
     ret = FALSE;
-  }
+  } else {
+    if (!gst_buffer_map (buffer, &map, GST_MAP_READ)) {
+      GST_VALIDATE_REPORT (pad_monitor, WRONG_BUFFER,
+          "Could not map pad buffer");
+      ret = FALSE;
+    } else {
 
-  gst_buffer_unmap (wanted_buf, &wanted_map);
-  gst_buffer_unmap (buffer, &map);
-  g_free (checksum);
+      checksum = g_compute_checksum_for_data (G_CHECKSUM_MD5,
+          (const guchar *) map.data, map.size);
+
+      if (g_strcmp0 ((gchar *) wanted_map.data, checksum)) {
+        GST_VALIDATE_REPORT (pad_monitor, WRONG_BUFFER,
+            "buffer %" GST_PTR_FORMAT
+            " checksum %s different from expected: %s", buffer, checksum,
+            wanted_map.data);
+        ret = FALSE;
+      }
+
+      g_free (checksum);
+      gst_buffer_unmap (wanted_buf, &wanted_map);
+    }
+    gst_buffer_unmap (buffer, &map);
+  }
   gst_object_unref (pad);
 
   pad_monitor->current_buf = pad_monitor->current_buf->next;

@@ -2397,7 +2397,7 @@ gst_video_converter_init_from_config (GstVideoConverter * convert)
 }
 
 /**
- * gst_video_converter_new_with_pool: (skip)
+ * gst_video_converter_new_with_pool: (constructor) (skip)
  * @in_info: a #GstVideoInfo
  * @out_info: a #GstVideoInfo
  * @config: (transfer full): a #GstStructure with configuration options
@@ -2548,7 +2548,7 @@ no_pack_func:
 }
 
 /**
- * gst_video_converter_new: (skip)
+ * gst_video_converter_new: (constructor) (skip)
  * @in_info: a #GstVideoInfo
  * @out_info: a #GstVideoInfo
  * @config: (transfer full): a #GstStructure with configuration options
@@ -7928,6 +7928,8 @@ get_scale_format (GstVideoFormat format, gint plane)
     case GST_VIDEO_FORMAT_NV16_10LE40:
     case GST_VIDEO_FORMAT_BGR10A2_LE:
     case GST_VIDEO_FORMAT_RGB10A2_LE:
+    case GST_VIDEO_FORMAT_BGR10x2_LE:
+    case GST_VIDEO_FORMAT_RGB10x2_LE:
     case GST_VIDEO_FORMAT_Y444_16BE:
     case GST_VIDEO_FORMAT_Y444_16LE:
     case GST_VIDEO_FORMAT_P016_BE:

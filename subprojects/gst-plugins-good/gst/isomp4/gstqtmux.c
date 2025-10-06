@@ -3091,6 +3091,7 @@ gst_qt_mux_start_file (GstQTMux * qtmux)
   GstClockTime reserved_max_duration;
   guint reserved_bytes_per_sec_per_trak;
   GList *l;
+  GstCaps *trunc_caps GST_UNUSED_ASSERT;
 
   GST_DEBUG_OBJECT (qtmux, "starting file");
 
@@ -3103,7 +3104,8 @@ gst_qt_mux_start_file (GstQTMux * qtmux)
       gst_caps_copy (gst_pad_get_pad_template_caps (GST_AGGREGATOR_SRC_PAD
           (qtmux)));
   /* qtmux has structure with and without variant, remove all but the first */
-  g_assert (gst_caps_truncate (caps));
+  trunc_caps = gst_caps_truncate (caps);
+  g_assert (trunc_caps);
   gst_aggregator_set_src_caps (GST_AGGREGATOR (qtmux), caps);
   gst_caps_unref (caps);
 
@@ -4200,9 +4202,18 @@ gst_qt_mux_stop_file (GstQTMux * qtmux)
       ret = gst_qt_mux_send_extra_atoms (qtmux, FALSE, &offset, FALSE);
       if (ret != GST_FLOW_OK)
         return ret;
+
+      offset =
+          atom_moov_calc_stco_to_co64_conversion_total_offset (qtmux->moov,
+          offset);
       break;
     }
     default:
+      /* The file is not being written as faststart, so the offset, which
+       * corresponds to the file size up to the start of the mdat payload, does
+       * not include the size of the moov atom, as this comes after the mdat
+       * atom. Therefore, any changes to the moov atom will not affect the
+       * offset value assigned here */
       offset = qtmux->header_size;
       break;
   }
@@ -4952,7 +4963,7 @@ gst_qt_mux_check_and_update_timecode (GstQTMux * qtmux, GstQTMuxPad * pad,
   GstVideoTimeCodeMeta *tc_meta;
   GstVideoTimeCode *tc;
   GstBuffer *tc_buf;
-  gsize szret;
+  gsize szret GST_UNUSED_ASSERT;
   guint32 frames_since_daily_jam;
   GstQTMuxClass *qtmux_klass = (GstQTMuxClass *) (G_OBJECT_GET_CLASS (qtmux));
 

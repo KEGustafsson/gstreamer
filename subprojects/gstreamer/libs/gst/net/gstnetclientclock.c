@@ -925,6 +925,7 @@ no_socket:
   {
     GST_ERROR_OBJECT (self, "socket_new() failed: %s", error->message);
     g_error_free (error);
+    g_object_unref (servaddr);
     return FALSE;
   }
 bind_error:
@@ -932,6 +933,7 @@ bind_error:
     GST_ERROR_OBJECT (self, "bind failed: %s", error->message);
     g_error_free (error);
     g_object_unref (socket);
+    g_object_unref (servaddr);
     return FALSE;
   }
 getsockname_error:
@@ -939,6 +941,7 @@ getsockname_error:
     GST_ERROR_OBJECT (self, "get_local_address() failed: %s", error->message);
     g_error_free (error);
     g_object_unref (socket);
+    g_object_unref (servaddr);
     return FALSE;
   }
 failed_to_resolve:
@@ -1538,4 +1541,37 @@ gst_ntp_clock_new (const gchar * name, const gchar * remote_address,
   gst_object_ref_sink (ret);
 
   return ret;
+}
+
+static void
+_free_clock_cache (gpointer data)
+{
+  ClockCache *cache = data;
+
+  g_assert (cache->clocks == NULL);
+
+  if (cache->remove_id) {
+    gst_clock_id_unschedule (cache->remove_id);
+    gst_clock_id_unref (cache->remove_id);
+  }
+
+  gst_object_unref (cache->clock);
+  g_free (cache);
+}
+
+/**
+ * gst_net_client_clock_deinit:
+ *
+ * Clears any cached #GstNetClientClock clocks.
+ * All references should be released beforehand.
+ * Mainly used for testing.
+ *
+ * Since: 1.28
+ */
+void
+gst_net_client_clock_deinit (void)
+{
+  G_LOCK (clocks_lock);
+  g_list_free_full (g_steal_pointer (&clocks), _free_clock_cache);
+  G_UNLOCK (clocks_lock);
 }

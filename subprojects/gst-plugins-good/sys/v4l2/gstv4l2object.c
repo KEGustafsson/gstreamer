@@ -511,7 +511,9 @@ gst_v4l2_object_install_m2m_properties_helper (GObjectClass * gobject_class)
   g_object_class_install_property (gobject_class, PROP_EXTRA_CONTROLS,
       g_param_spec_boxed ("extra-controls", "Extra Controls",
           "Extra v4l2 controls (CIDs) for the device",
-          GST_TYPE_STRUCTURE, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
+          GST_TYPE_STRUCTURE,
+          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS |
+          GST_PARAM_MUTABLE_PLAYING));
 }
 
 /* Support for 32bit off_t, this wrapper is casting off_t to gint64 */
@@ -1582,9 +1584,12 @@ gst_v4l2_object_v4l2fourcc_to_bare_struct (guint32 fourcc,
           G_TYPE_STRING, "au", NULL);
       break;
     case V4L2_PIX_FMT_VC1_ANNEX_G:
-    case V4L2_PIX_FMT_VC1_ANNEX_L:
       structure = gst_structure_new ("video/x-wmv",
           "wmvversion", G_TYPE_INT, 3, "format", G_TYPE_STRING, "WVC1", NULL);
+      break;
+    case V4L2_PIX_FMT_VC1_ANNEX_L:
+      structure = gst_structure_new ("video/x-wmv",
+          "wmvversion", G_TYPE_INT, 3, "format", G_TYPE_STRING, "WMV3", NULL);
       break;
     case V4L2_PIX_FMT_VP8:
       structure = gst_structure_new_empty ("video/x-vp8");
@@ -2023,6 +2028,14 @@ gst_v4l2_object_get_caps_info (GstV4l2Object * v4l2object, GstCaps * caps,
         default:
           break;
       }
+    }
+  } else if (g_str_equal (mimetype, "video/x-wmv")) {
+    const gchar *format = gst_structure_get_string (structure, "format");
+    if (format) {
+      if (!g_ascii_strcasecmp (format, "WVC1"))
+        fourcc = V4L2_PIX_FMT_VC1_ANNEX_G;
+      else if (!g_ascii_strcasecmp (format, "WMV3"))
+        fourcc = V4L2_PIX_FMT_VC1_ANNEX_L;
     }
   } else if (g_str_equal (mimetype, "video/x-fwht")) {
     fourcc = V4L2_PIX_FMT_FWHT;
@@ -2596,19 +2609,66 @@ gst_v4l2_object_add_colorspace (GstV4l2Object * v4l2object, GstStructure * s,
       else
         colorspace = fmt.fmt.pix.colorspace;
 
-      if (colorspace == req_cspace) {
-        if (gst_v4l2_object_get_colorspace (v4l2object, &fmt, &cinfo))
-          gst_v4l2_object_fill_colorimetry_list (&list, &cinfo);
-        if (colorspace == V4L2_COLORSPACE_REC709) {
-          /* support for full-range variants of colorspaces V4L2_COLORSPACE_REC709
-           * (such as Apple's full-range bt709 variant 1:3:5:1) */
-          struct v4l2_format alt_fmt;
-          memcpy (&alt_fmt, &fmt, sizeof (alt_fmt));
+      if (colorspace != req_cspace)
+        continue;
 
-          if (V4L2_TYPE_IS_MULTIPLANAR (v4l2object->type))
-            alt_fmt.fmt.pix_mp.quantization = V4L2_QUANTIZATION_FULL_RANGE;
-          else
-            alt_fmt.fmt.pix.quantization = V4L2_QUANTIZATION_FULL_RANGE;
+      if (gst_v4l2_object_get_colorspace (v4l2object, &fmt, &cinfo))
+        gst_v4l2_object_fill_colorimetry_list (&list, &cinfo);
+
+      if (colorspace == V4L2_COLORSPACE_REC709 ||
+          colorspace == V4L2_COLORSPACE_470_SYSTEM_BG) {
+        /* support for full-range variants of colorspaces V4L2_COLORSPACE_REC709
+         * (such as Apple's full-range bt709 variant 1:3:5:1) and colorspace
+         * V4L2_COLORSPACE_470_SYSTEM_BG */
+        struct v4l2_format alt_fmt;
+        enum v4l2_quantization quantization;
+        memcpy (&alt_fmt, &fmt, sizeof (alt_fmt));
+
+        if (V4L2_TYPE_IS_MULTIPLANAR (v4l2object->type))
+          alt_fmt.fmt.pix_mp.quantization = V4L2_QUANTIZATION_FULL_RANGE;
+        else
+          alt_fmt.fmt.pix.quantization = V4L2_QUANTIZATION_FULL_RANGE;
+
+        if (gst_v4l2_object_try_fmt (v4l2object, &alt_fmt) == 0) {
+          if (V4L2_TYPE_IS_MULTIPLANAR (v4l2object->type)) {
+            colorspace = alt_fmt.fmt.pix_mp.colorspace;
+            quantization = alt_fmt.fmt.pix_mp.quantization;
+          } else {
+            colorspace = alt_fmt.fmt.pix.colorspace;
+            quantization = alt_fmt.fmt.pix.quantization;
+          }
+
+          if (colorspace != req_cspace
+              || quantization != V4L2_QUANTIZATION_FULL_RANGE)
+            continue;
+
+          if (gst_v4l2_object_get_colorspace (v4l2object, &alt_fmt, &cinfo))
+            gst_v4l2_object_fill_colorimetry_list (&list, &cinfo);
+        }
+      }
+      if (colorspace == V4L2_COLORSPACE_BT2020) {
+        /* support for colorimetry bt2100-pq, variant of colorspace
+         * V4L2_COLORSPACE_BT2020 */
+        struct v4l2_format alt_fmt;
+        enum v4l2_xfer_func xfer_func;
+        memcpy (&alt_fmt, &fmt, sizeof (alt_fmt));
+
+        if (V4L2_TYPE_IS_MULTIPLANAR (v4l2object->type))
+          alt_fmt.fmt.pix_mp.xfer_func = V4L2_XFER_FUNC_SMPTE2084;
+        else
+          alt_fmt.fmt.pix.xfer_func = V4L2_XFER_FUNC_SMPTE2084;
+
+        if (gst_v4l2_object_try_fmt (v4l2object, &alt_fmt) == 0) {
+          if (V4L2_TYPE_IS_MULTIPLANAR (v4l2object->type)) {
+            colorspace = alt_fmt.fmt.pix_mp.colorspace;
+            xfer_func = alt_fmt.fmt.pix_mp.xfer_func;
+          } else {
+            colorspace = alt_fmt.fmt.pix.colorspace;
+            xfer_func = alt_fmt.fmt.pix.xfer_func;
+          }
+
+          if (colorspace != req_cspace || xfer_func != V4L2_XFER_FUNC_SMPTE2084)
+            continue;
 
           if (gst_v4l2_object_get_colorspace (v4l2object, &alt_fmt, &cinfo))
             gst_v4l2_object_fill_colorimetry_list (&list, &cinfo);

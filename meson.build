@@ -1,5 +1,5 @@
 project('gstreamer-full', 'c',
-  version : '1.27.0.1',
+  version : '1.27.2.1',
   meson_version : '>= 1.4',
   default_options : ['buildtype=debugoptimized',
                      # Needed due to https://github.com/mesonbuild/meson/issues/1889,
@@ -145,7 +145,6 @@ subprojects = [
   ['gst-devtools', { 'option': get_option('devtools'), 'build-hotdoc': true}],
   ['gst-integration-testsuites', { 'option': get_option('devtools') }],
   ['gst-editing-services', { 'option': get_option('ges'), 'build-hotdoc': true}],
-  ['gstreamer-vaapi', { 'option': get_option('vaapi'), 'build-hotdoc': true}],
   ['gstreamer-sharp', { 'option': get_option('sharp') }],
   ['pygobject', { 'option': get_option('python'), 'match_gst_version': false, 'sysdep': 'pygobject-3.0', 'sysdep_version': '>= 3.8' }],
   ['gst-python', { 'option': gst_python_option}],
@@ -361,6 +360,22 @@ pathsep = host_machine.system() == 'windows' ? ';' : ':'
 all_plugins_paths = pathsep.join(all_plugins_paths)
 
 devenv = environment()
+
+# Allow installing 3rd party plugins in gstreamer/prefix/
+devenv_prefixdir = meson.current_source_dir() / 'prefix'
+devenv.prepend('GST_PLUGIN_PATH', devenv_prefixdir / 'lib' / 'gstreamer-1.0')
+devenv.prepend('GST_VALIDATE_SCENARIOS_PATH', devenv_prefixdir / 'share' / 'gstreamer-1.0' / 'validate' / 'scenarios')
+devenv.prepend('GI_TYPELIB_PATH', devenv_prefixdir / 'lib' / 'girepository-1.0')
+devenv.prepend('PKG_CONFIG_PATH', devenv_prefixdir / 'lib' / 'pkgconfig')
+devenv.prepend('PATH', devenv_prefixdir / 'bin')
+library_path = 'LD_LIBRARY_PATH'
+if host_machine.system() == 'darwin'
+  library_path = 'DYLD_LIBRARY_PATH'
+elif host_machine.system() == 'windows'
+  library_path = 'PATH'
+endif
+devenv.prepend(library_path, [devenv_prefixdir / 'lib', devenv_prefixdir / 'lib64'])
+
 if not building_full
   devenv.prepend('GST_PLUGIN_PATH', all_plugins_dirs)
 else
@@ -420,12 +435,12 @@ if building_full
   init_static_plugins_c = configure_file(
     output: 'gstinitstaticplugins.c',
     command : [generate_init_static_plugins,
-               '-o ' + '@OUTPUT@',
-               '-p ' + all_plugin_names,
-               '-e ' + get_option('gst-full-elements'),
-               '-t ' + get_option('gst-full-typefind-functions'),
-               '-d ' + get_option('gst-full-device-providers'),
-               '-T ' + get_option('gst-full-dynamic-types'),
+               '-o', '@OUTPUT@',
+               '-p', all_plugin_names,
+               '-e', get_option('gst-full-elements'),
+               '-t', get_option('gst-full-typefind-functions'),
+               '-d', get_option('gst-full-device-providers'),
+               '-T', get_option('gst-full-dynamic-types'),
                '--giomodules', ';'.join(giomodules),
                ]
   )

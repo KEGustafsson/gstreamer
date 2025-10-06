@@ -840,7 +840,7 @@ gst_pad_get_property (GObject * object, guint prop_id,
 
 /**
  * gst_pad_new:
- * @name: (allow-none): the name of the new pad.
+ * @name: (nullable): the name of the new pad.
  * @direction: the #GstPadDirection of the pad.
  *
  * Creates a new pad with the given name in the given direction.
@@ -862,7 +862,7 @@ gst_pad_new (const gchar * name, GstPadDirection direction)
 /**
  * gst_pad_new_from_template:
  * @templ: the pad template to use
- * @name: (allow-none): the name of the pad
+ * @name: (nullable): the name of the pad
  *
  * Creates a new pad with the given name from the given template.
  * If name is %NULL, a guaranteed unique name (across all pads)
@@ -2964,7 +2964,7 @@ gst_pad_get_single_internal_link (GstPad * pad)
 /**
  * gst_pad_iterate_internal_links_default:
  * @pad: the #GstPad to get the internal links of.
- * @parent: (allow-none): the parent of @pad or %NULL
+ * @parent: (nullable): the parent of @pad or %NULL
  *
  * Iterate the list of pads to which the given pad is linked to inside of
  * the parent element.
@@ -3173,7 +3173,7 @@ event_forward_func (GstPad * pad, EventData * data)
 /**
  * gst_pad_event_default:
  * @pad: a #GstPad to call the default event handler on.
- * @parent: (allow-none): the parent of @pad or %NULL
+ * @parent: (nullable): the parent of @pad or %NULL
  * @event: (transfer full): the #GstEvent to handle.
  *
  * Invokes the default event handler for the given pad.
@@ -3502,7 +3502,7 @@ query_forward_func (GstPad * pad, QueryData * data)
 /**
  * gst_pad_query_default:
  * @pad: a #GstPad to call the default query handler on.
- * @parent: (allow-none): the parent of @pad or %NULL
+ * @parent: (nullable): the parent of @pad or %NULL
  * @query: (transfer none): the #GstQuery to handle.
  *
  * Invokes the default query handler for the given pad.
@@ -4075,7 +4075,14 @@ typedef struct
   GstEvent *event;
 } PushStickyData;
 
-/* should be called with pad LOCK */
+/* Push the sticky event in the #PadEvent pointed by @ev.
+ *
+ * Must be called with pad LOCK.
+ *
+ * This function will temporarily unlock the pad during the event push, so care
+ * must be taken that all the arguments remain valid during the entire duration
+ * of the call.  Note that events_foreach() already guarantees this by making a
+ * stack copy of PadEvent and increasing the reference count of the event. */
 static gboolean
 push_sticky (GstPad * pad, PadEvent * ev, gpointer user_data)
 {
@@ -4101,10 +4108,25 @@ push_sticky (GstPad * pad, PadEvent * ev, gpointer user_data)
       data_sticky_order < ev->sticky_order) {
     data->ret = GST_FLOW_CUSTOM_SUCCESS_1;
   } else {
+    GST_OBJECT_UNLOCK (pad);
+    /* The event argument remains valid during the unlock as the caller must
+     * hold a strong reference to event during the call. */
     GST_TRACER_PAD_PUSH_EVENT_PRE (pad, event);
+    GST_OBJECT_LOCK (pad);
+    /* Note that serialized events (and by extension, the events in the sticky
+     * event list of the pad) are meant to be pushed while holding the srcpad
+     * stream lock.
+     * A FLUSH_START may have been pushed within the unlocked period, which
+     * would set the pad flushing flag, but a FLUSH_STOP requires the stream
+     * lock. */
+
     data->ret = gst_pad_push_event_unchecked (pad, gst_event_ref (event),
         GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM);
+
+    GST_OBJECT_UNLOCK (pad);
     GST_TRACER_PAD_PUSH_EVENT_POST (pad, data->ret >= GST_FLOW_OK);
+    GST_OBJECT_LOCK (pad);
+
     if (data->ret == GST_FLOW_CUSTOM_SUCCESS_1)
       data->ret = GST_FLOW_OK;
   }
@@ -4151,8 +4173,11 @@ push_sticky (GstPad * pad, PadEvent * ev, gpointer user_data)
   return data->ret == GST_FLOW_OK;
 }
 
-/* check sticky events and push them when needed. should be called
- * with pad LOCK */
+/* Check the sticky event list of the pad and push all sticky events that
+ * have not been yet received by downstream and that aren't priority-ordered
+ * after the optional @event passed as argument.
+ *
+ * Must be called with pad LOCK. */
 static inline GstFlowReturn
 check_sticky (GstPad * pad, GstEvent * event)
 {
@@ -4175,10 +4200,21 @@ check_sticky (GstPad * pad, GstEvent * event)
       PadEvent *ev = find_event_by_type (pad, GST_EVENT_EOS, 0);
 
       if (ev && !ev->received) {
+        /* Store and ref the event *before* unlocking, as the PadEvent list
+         * may be modified during the unlocked period (e.g. by a flush or
+         * instant rate change event). */
+        GstEvent *event = gst_event_ref (ev->event);
+        GST_OBJECT_UNLOCK (pad);
         GST_TRACER_PAD_PUSH_EVENT_PRE (pad, event);
-        data.ret = gst_pad_push_event_unchecked (pad, gst_event_ref (ev->event),
+        GST_OBJECT_LOCK (pad);
+
+        data.ret = gst_pad_push_event_unchecked (pad, event,
             GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM);
+
+        GST_OBJECT_UNLOCK (pad);
         GST_TRACER_PAD_PUSH_EVENT_POST (pad, data.ret >= GST_FLOW_OK);
+        GST_OBJECT_LOCK (pad);
+
         /* the event could have been dropped. Because this can only
          * happen if the user asked for it, it's not an error */
         if (data.ret == GST_FLOW_CUSTOM_SUCCESS)
@@ -5737,8 +5773,8 @@ idle_probe_stopped:
 
 /**
  * gst_pad_push_event:
- * @pad: a #GstPad to push the event to.
- * @event: (transfer full): the #GstEvent to send to the pad.
+ * @pad: the #GstPad that will push the event.
+ * @event: (transfer full): the #GstEvent to push out of the pad.
  *
  * Sends the event to the peer of the given pad. This function is
  * mainly used by elements to send events to their peer
@@ -5964,7 +6000,9 @@ gst_pad_send_event_unchecked (GstPad * pad, GstEvent * event,
         goto flushing;
 
       switch (event_type) {
-        case GST_EVENT_STREAM_START:
+        case GST_EVENT_STREAM_START:{
+          gboolean changed_stream_id = TRUE;
+
           /* Take the stream lock to unset the EOS status. This is to ensure
            * there isn't any other serialized event passing through while this
            * EOS status is being unset */
@@ -5976,13 +6014,38 @@ gst_pad_send_event_unchecked (GstPad * pad, GstEvent * event,
           if (G_UNLIKELY (GST_PAD_IS_FLUSHING (pad)))
             goto flushing;
 
+          for (guint i = 0; i < pad->priv->events->len; i++) {
+            PadEvent *ev = &g_array_index (pad->priv->events, PadEvent, i);
+
+            if (GST_EVENT_TYPE (ev->event) == GST_EVENT_STREAM_START) {
+              if (event == ev->event) {
+                changed_stream_id = FALSE;
+                break;
+              }
+
+              const gchar *old_stream_id, *new_stream_id;
+
+              gst_event_parse_stream_start (ev->event, &old_stream_id);
+              gst_event_parse_stream_start (event, &new_stream_id);
+
+              changed_stream_id = !g_str_equal (old_stream_id, new_stream_id);
+
+              break;
+            }
+          }
+
           /* Remove sticky EOS events */
           GST_LOG_OBJECT (pad, "Removing pending EOS events");
           remove_event_by_type (pad, GST_EVENT_EOS);
           remove_event_by_type (pad, GST_EVENT_STREAM_GROUP_DONE);
-          remove_event_by_type (pad, GST_EVENT_TAG);
           GST_OBJECT_FLAG_UNSET (pad, GST_PAD_FLAG_EOS);
+
+          if (changed_stream_id) {
+            GST_LOG_OBJECT (pad, "Removing pending TAG events");
+            remove_event_by_type (pad, GST_EVENT_TAG);
+          }
           break;
+        }
         case GST_EVENT_RECONFIGURE:
           if (GST_PAD_IS_SRC (pad))
             GST_OBJECT_FLAG_SET (pad, GST_PAD_FLAG_NEED_RECONFIGURE);
@@ -6631,12 +6694,81 @@ join_failed:
 }
 
 /**
+ * gst_pad_probe_info_get_type:
+ * @info: a #GstPadProbeInfo
+ *
+ * Returns: The #GstPadProbeType from the probe
+ *
+ * Since: 1.28
+ */
+GstPadProbeType
+gst_pad_probe_info_get_type (GstPadProbeInfo * info)
+{
+  return GST_PAD_PROBE_INFO_TYPE (info);
+}
+
+/**
+ * gst_pad_probe_info_get_id:
+ * @info: a #GstPadProbeInfo
+ *
+ * Returns: The probe ID from the probe
+ *
+ * Since: 1.28
+ */
+gulong
+gst_pad_probe_info_get_id (GstPadProbeInfo * info)
+{
+  return GST_PAD_PROBE_INFO_ID (info);
+}
+
+/**
+ * gst_pad_probe_info_get_offset:
+ * @info: a #GstPadProbeInfo
+ *
+ * Returns: The offset from the probe
+ *
+ * Since: 1.28
+ */
+guint64
+gst_pad_probe_info_get_offset (GstPadProbeInfo * info)
+{
+  return GST_PAD_PROBE_INFO_OFFSET (info);
+}
+
+/**
+ * gst_pad_probe_info_get_size:
+ * @info: a #GstPadProbeInfo
+ *
+ * Returns: The size from the probe
+ *
+ * Since: 1.28
+ */
+gsize
+gst_pad_probe_info_get_size (GstPadProbeInfo * info)
+{
+  return GST_PAD_PROBE_INFO_SIZE (info);
+}
+
+/**
+ * gst_pad_probe_info_get_flow_return:
+ * @info: a #GstPadProbeInfo
+ *
+ * Returns: The #GstFlowReturn from the probe
+ *
+ * Since: 1.28
+ */
+GstFlowReturn
+gst_pad_probe_info_get_flow_return (GstPadProbeInfo * info)
+{
+  return GST_PAD_PROBE_INFO_FLOW_RETURN (info);
+}
+
+/**
  * gst_pad_probe_info_get_event:
  * @info: a #GstPadProbeInfo
  *
  * Returns: (transfer none) (nullable): The #GstEvent from the probe
  */
-
 GstEvent *
 gst_pad_probe_info_get_event (GstPadProbeInfo * info)
 {
@@ -6646,14 +6778,12 @@ gst_pad_probe_info_get_event (GstPadProbeInfo * info)
   return GST_PAD_PROBE_INFO_EVENT (info);
 }
 
-
 /**
  * gst_pad_probe_info_get_query:
  * @info: a #GstPadProbeInfo
  *
  * Returns: (transfer none) (nullable): The #GstQuery from the probe
  */
-
 GstQuery *
 gst_pad_probe_info_get_query (GstPadProbeInfo * info)
 {
@@ -6669,7 +6799,6 @@ gst_pad_probe_info_get_query (GstPadProbeInfo * info)
  *
  * Returns: (transfer none) (nullable): The #GstBuffer from the probe
  */
-
 GstBuffer *
 gst_pad_probe_info_get_buffer (GstPadProbeInfo * info)
 {
@@ -6684,13 +6813,84 @@ gst_pad_probe_info_get_buffer (GstPadProbeInfo * info)
  *
  * Returns: (transfer none) (nullable): The #GstBufferList from the probe
  */
-
 GstBufferList *
 gst_pad_probe_info_get_buffer_list (GstPadProbeInfo * info)
 {
   g_return_val_if_fail (info->type & GST_PAD_PROBE_TYPE_BUFFER_LIST, NULL);
 
   return GST_PAD_PROBE_INFO_BUFFER_LIST (info);
+}
+
+/**
+ * gst_pad_probe_info_set_event:
+ * @info: a #GstPadProbeInfo
+ * @event: (transfer full) (nullable): a #GstEvent
+ *
+ * Updates @info with @event or %NULL.
+ *
+ * Since: 1.28
+ */
+void
+gst_pad_probe_info_set_event (GstPadProbeInfo * info, GstEvent * event)
+{
+  g_return_if_fail (info->type & (GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM |
+          GST_PAD_PROBE_TYPE_EVENT_UPSTREAM));
+
+  gst_clear_mini_object (&info->data);
+  info->data = event;
+}
+
+/**
+ * gst_pad_probe_info_set_buffer:
+ * @info: a #GstPadProbeInfo
+ * @buffer: (transfer full) (nullable): a #GstBuffer
+ *
+ * Updates @info with @buffer or %NULL.
+ *
+ * Since: 1.28
+ */
+void
+gst_pad_probe_info_set_buffer (GstPadProbeInfo * info, GstBuffer * buffer)
+{
+  g_return_if_fail (info->type & GST_PAD_PROBE_TYPE_BUFFER);
+
+  gst_clear_mini_object (&info->data);
+  info->data = buffer;
+}
+
+/**
+ * gst_pad_probe_info_set_buffer_list:
+ * @info: a #GstPadProbeInfo
+ * @list: (transfer full) (nullable): a #GstBufferList
+ *
+ * Updates @info with @list or %NULL.
+ *
+ * Since: 1.28
+ */
+void
+gst_pad_probe_info_set_buffer_list (GstPadProbeInfo * info,
+    GstBufferList * list)
+{
+  g_return_if_fail (info->type & GST_PAD_PROBE_TYPE_BUFFER_LIST);
+
+  gst_clear_mini_object (&info->data);
+  info->data = list;
+}
+
+/**
+ * gst_pad_probe_info_set_flow_return:
+ * @info: a #GstPadProbeInfo
+ * @flow_ret: A #GstFlowReturn
+ *
+ * Updates @info with @flow_ret.
+ *
+ * Since: 1.28
+ */
+void
+gst_pad_probe_info_set_flow_return (GstPadProbeInfo * info,
+    GstFlowReturn flow_ret)
+{
+  info->ABI.abi.flow_ret = flow_ret;
 }
 
 /**

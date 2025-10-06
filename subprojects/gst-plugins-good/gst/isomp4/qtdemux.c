@@ -4497,7 +4497,7 @@ qtdemux_parse_moof (GstQTDemux * qtdemux, const guint8 * buffer, guint length,
             break;
           }
           sbgp_node = qtdemux_tree_get_sibling_by_type_full (sbgp_node,
-              FOURCC_sgpd, &sbgp_data);
+              FOURCC_sbgp, &sbgp_data);
         }
       }
     }
@@ -14459,12 +14459,24 @@ qtdemux_parse_chan (GstQTDemux * qtdemux, GstByteReader * br,
         break;
       }
     }
+  } else if (layout_tag == AUDIO_CHANNEL_LAYOUT_TAG_UNKNOWN) {
+    GST_INFO_OBJECT (qtdemux,
+        "Channel layout tag is \"unknown\", marking as unpositioned");
+
+    if (entry->n_channels > 1) {
+      gst_caps_set_simple (entry->caps, "channel-mask", GST_TYPE_BITMASK,
+          0, NULL);
+    }
+
+    return;
   }
 
+  /* If the channel counts don't match, ignore the chan atom layout */
   if (n_channels == 0) {
     GST_WARNING_OBJECT (qtdemux, "Unsupported channel layout tag 0x%08x",
         layout_tag);
-    return;
+    n_channels = entry->n_channels;
+    goto error;
   }
 
 #ifndef GST_DISABLE_GST_DEBUG

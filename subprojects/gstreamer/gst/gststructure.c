@@ -49,11 +49,21 @@
  * Field values can be retrieved with gst_structure_get_value() or the more
  * convenient gst_structure_get_*() functions.
  *
+ * {{ C+JS_FALLBACK.md }}
+ *
  * Fields can be removed with gst_structure_remove_field() or
  * gst_structure_remove_fields().
  *
  * Strings in structures must be ASCII or UTF-8 encoded. Other encodings are not
  * allowed. Strings may be %NULL however.
+ *
+ * {{ END_LANG.md }}
+ *
+ * {{ PY.md }}
+ *
+ * Fields can be removed with `del struct[key]` or `struct.remove_field(key)`.
+ *
+ * {{ END_LANG.md }}
  *
  * ## The serialization format
  *
@@ -90,15 +100,15 @@
  *
  * Some types have special delimiters:
  *
- * - [GstValueArray](GST_TYPE_ARRAY) are inside "less and greater than" (`<` and
+ * - #GstValueArray are inside "less and greater than" (`<` and
  *   `>`). For example `a-structure, array=<1, 2, 3>
  * - Ranges are inside brackets (`[` and `]`). For example `a-structure,
  *   range=[1, 6, 2]` 1 being the min value, 6 the maximum and 2 the step. To
- *   specify a #GST_TYPE_INT64_RANGE you need to explicitly specify it like:
+ *   specify a #GstInt64Range you need to explicitly specify it like:
  *   `a-structure, a-int64-range=(gint64) [1, 5]`
- * - [GstValueList](GST_TYPE_LIST) are inside curly brackets (`{` and `}`).
+ * - #GstValueList are inside curly brackets (`{` and `}`).
  *   For example `a-structure, list={1, 2, 3}`
- * - [GStrv](G_TYPE_STRV) are inside "less and greater than" (`<` and
+ * - #GStrv are inside "less and greater than" (`<` and
  *   `>`) and each string is double-quoted.
  *   For example `a-structure, strv=(GStrv)<"foo", "bar">`. Since 1.26.0.
  *
@@ -661,9 +671,9 @@ gst_structure_new_static_str_valist (const gchar * name,
 }
 
 /**
- * gst_structure_set_parent_refcount:
+ * gst_structure_set_parent_refcount: (skip):
  * @structure: a #GstStructure
- * @refcount: (in): a pointer to the parent's refcount
+ * @refcount: (type gpointer) (nullable): a pointer to the parent's refcount
  *
  * Sets the parent_refcount field of #GstStructure. This field is used to
  * determine whether a structure is mutable or not. This function should only be
@@ -1022,6 +1032,12 @@ gst_structure_id_set_value (GstStructure * structure,
  * Sets the field with the given name @field to @value.  If the field
  * does not exist, it is created.  If the field exists, the previous
  * value is replaced and freed.
+ *
+ * {{ PY.md }}
+ *
+ * Raises `Gst.NotWritableStructure`
+ *
+ * {{ END_LANG.md }}
  */
 void
 gst_structure_set_value (GstStructure * structure,
@@ -1232,6 +1248,8 @@ gst_structure_set_valist_internal (GstStructure * structure,
   while (fieldname) {
     GstStructureField field = { GST_ID_STR_INIT, G_VALUE_INIT };
 
+    memset (&field.value, 0, sizeof (field.value));
+
     if (static_string)
       gst_id_str_set_static_str (&field.name, fieldname);
     else
@@ -1356,6 +1374,8 @@ gst_structure_id_set_valist_internal (GstStructure * structure,
   while (fieldname) {
     GstStructureField field = { GST_ID_STR_INIT, G_VALUE_INIT };
 
+    memset (&field.value, 0, sizeof (field.value));
+
     gst_id_str_set_static_str (&field.name, g_quark_to_string (fieldname));
     type = va_arg (varargs, GType);
 
@@ -1427,6 +1447,8 @@ gst_structure_id_str_set_valist_internal (GstStructure * structure,
 
   while (fieldname) {
     GstStructureField field = { GST_ID_STR_INIT, G_VALUE_INIT };
+
+    memset (&field.value, 0, sizeof (field.value));
 
     gst_id_str_copy_into (&field.name, fieldname);
     type = va_arg (varargs, GType);
@@ -4534,7 +4556,7 @@ _gst_structure_get_any_list (GstStructure * structure, GType type,
  * @array: (out): a pointer to a #GValueArray
  *
  * This is useful in language bindings where unknown #GValue types are not
- * supported. This function will convert the %GST_TYPE_ARRAY into a newly
+ * supported. This function will convert the #GstValueArray into a newly
  * allocated #GValueArray and return it through @array. Be aware that this is
  * slower then getting the #GValue directly.
  *
@@ -4612,9 +4634,9 @@ _gst_structure_set_any_list (GstStructure * structure, GType type,
  * @array: a pointer to a #GValueArray
  *
  * This is useful in language bindings where unknown GValue types are not
- * supported. This function will convert a @array to %GST_TYPE_ARRAY and set
+ * supported. This function will convert a @array to #GstValueArray and set
  * the field specified by @fieldname.  Be aware that this is slower then using
- * %GST_TYPE_ARRAY in a #GValue directly.
+ * #GstValueArray in a #GValue directly.
  *
  * Since: 1.12
  */
@@ -4632,7 +4654,7 @@ gst_structure_set_array (GstStructure * structure, const gchar * fieldname,
  * @array: a pointer to a #GValueArray
  *
  * This is useful in language bindings where unknown GValue types are not
- * supported. This function will convert a @array to %GST_TYPE_LIST and set
+ * supported. This function will convert a @array to #GstValueList and set
  * the field specified by @fieldname. Be aware that this is slower then using
  * %GST_TYPE_LIST in a #GValue directly.
  *
@@ -4685,7 +4707,6 @@ gst_structure_get_flags (const GstStructure * structure,
   return TRUE;
 }
 
-
 /**
  * gst_structure_is_writable:
  * @structure: a #GstStructure
@@ -4703,4 +4724,38 @@ gst_structure_is_writable (const GstStructure * structure)
   g_return_val_if_fail (GST_IS_STRUCTURE (structure), FALSE);
 
   return IS_MUTABLE (structure);
+}
+
+/**
+ * gst_structure_get_caps:
+ * @structure: a #GstStructure
+ * @fieldname: the name of the field
+ * @caps: (out) (transfer none): a pointer to a pointer on caps
+ *
+ * Set pointer pointed by @caps to the address of the value of type caps
+ * correspondind to field with fieldname @fieldname. Caller is responsible
+ * for making sure the field exists and has the correct type.
+ *
+ * Returns: %TRUE if could be set correctly. If there was no field with
+ * @fieldname or the existing field did not contain a caps, this function return
+ * %FALSE.
+ *
+ * Since: 1.28
+ */
+gboolean
+gst_structure_get_caps (const GstStructure * structure,
+    const gchar * fieldname, const GstCaps ** caps)
+{
+  GstStructureField *field;
+  g_return_val_if_fail (structure != NULL, FALSE);
+  g_return_val_if_fail (fieldname != NULL, FALSE);
+  g_return_val_if_fail (caps != NULL, FALSE);
+
+  field = gst_structure_get_field (structure, fieldname);
+
+  if (field == NULL || G_VALUE_TYPE (&field->value) != GST_TYPE_CAPS)
+    return FALSE;
+
+  *caps = gst_value_get_caps (&field->value);
+  return TRUE;
 }

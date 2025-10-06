@@ -552,9 +552,7 @@ struct _GstDecklinkOutput {
 
   GstClock *clock;
   GstClockTime clock_start_time, clock_last_time, clock_epoch;
-  GstClockTimeDiff clock_offset;
   gboolean started;
-  gboolean clock_restart;
 
   /* Everything below protected by mutex */
   GMutex lock;
@@ -598,7 +596,7 @@ struct _GstDecklinkInput {
   gboolean audio_enabled;
   GstElement *videosrc;
   gboolean video_enabled;
-  void (*start_streams) (GstElement *videosrc);
+  gboolean (*start_streams) (GstElement *videosrc);
 };
 
 GstDecklinkOutput * gst_decklink_acquire_nth_output (gint n, gint64 persistent_id, GstElement * sink, gboolean is_audio);

@@ -34,7 +34,7 @@
 #include "egl/gsteglimage_private.h"
 #include "egl/gsteglimagecache.h"
 #include "egl/gstglmemoryegl.h"
-#include "egl/gstglcontext_egl.h"
+#include "egl/gstglcontext_egl_private.h"
 #endif
 
 #if GST_GL_HAVE_DMABUF
@@ -824,8 +824,12 @@ _dma_buf_convert_format_field_in_structure (GstGLContext * context,
   return TRUE;
 }
 
+/*
+ * Filter formats supported by EGL DMAbuf import and update the provided
+ * structure. If no formats are support, this function returns %FALSE.
+ */
 static gboolean
-_dma_buf_check_formats_in_structure (GstGLContext * context,
+_dma_buf_filter_egl_supported_formats (GstGLContext * context,
     GstStructure * structure, gboolean include_external)
 {
   const GValue *all_formats;
@@ -975,11 +979,14 @@ _dma_buf_upload_transform_caps_common (GstCaps * caps,
         continue;
       }
     } else {
-      if (!_dma_buf_check_formats_in_structure (context, s,
+      if (!_dma_buf_filter_egl_supported_formats (context, s,
               flags & GST_GL_DRM_FORMAT_INCLUDE_EXTERNAL)) {
         gst_structure_free (s);
         continue;
       }
+
+      if (flags & GST_GL_DRM_FORMAT_DIRECT_IMPORT)
+        gst_structure_set (s, "format", G_TYPE_STRING, "RGBA", NULL);
     }
 
     gst_caps_append_structure_full (tmp_caps, s,
@@ -1402,7 +1409,7 @@ _direct_dma_buf_upload_transform_caps (gpointer impl, GstGLContext * context,
 {
   struct DmabufUpload *dmabuf = impl;
   GstCaps *ret, *tmp;
-  GstGLDrmFormatFlags flags = 0;
+  GstGLDrmFormatFlags flags = GST_GL_DRM_FORMAT_DIRECT_IMPORT;
 
   if (dmabuf->target == GST_GL_TEXTURE_TARGET_EXTERNAL_OES)
     flags |= GST_GL_DRM_FORMAT_INCLUDE_EXTERNAL;
@@ -1449,16 +1456,14 @@ _direct_dma_buf_upload_transform_caps (gpointer impl, GstGLContext * context,
       return NULL;
     }
 
-    /* The direct mode, sampling an imported texture will return an RGBA
-       vector in the same colorspace as the source image. If the source
-       image is stored in YUV(or some other basis) then the YUV values will
-       be transformed to RGB values. So, any input format is transformed to:
-       "video/x-raw(memory:GLMemory), format=(string)RGBA" as output. */
-    gst_caps_set_simple (ret, "format", G_TYPE_STRING, "RGBA", NULL);
-
     n = gst_caps_get_size (ret);
     for (i = 0; i < n; i++) {
       GstStructure *s = gst_caps_get_structure (ret, i);
+
+#ifndef G_DISABLE_ASSERT
+      const gchar *format = gst_structure_get_string (s, "format");
+      g_assert (format == NULL || g_strcmp0 (format, "RGBA") == 0);
+#endif
 
       gst_structure_remove_fields (s, "chroma-site", NULL);
       gst_structure_remove_fields (s, "colorimetry", NULL);
@@ -1470,19 +1475,12 @@ _direct_dma_buf_upload_transform_caps (gpointer impl, GstGLContext * context,
     ret = tmp;
   } else {
     gint i, n;
-    GstCaps *tmp_caps;
 
-    /* The src caps may only contain RGBA format, and we should list
-       all possible supported formats to detect the conversion for
-       DMABuf kind memory. */
-    tmp_caps = gst_caps_copy (caps);
-    for (i = 0; i < gst_caps_get_size (tmp_caps); i++)
-      _set_default_formats_list (gst_caps_get_structure (tmp_caps, i));
-
-    ret = _dma_buf_upload_transform_caps_common (tmp_caps, context, direction,
+    /* The src caps may only contain RGBA format, which in turn should expend to
+     * any support modifier. We rely on the EGL stack for the color conversion */
+    ret = _dma_buf_upload_transform_caps_common (caps, context, direction,
         flags, 1 << dmabuf->target, GST_CAPS_FEATURE_MEMORY_GL_MEMORY,
         GST_CAPS_FEATURE_MEMORY_DMABUF);
-    gst_caps_unref (tmp_caps);
 
     tmp = _dma_buf_upload_transform_caps_common (caps, context, direction,
         flags, 1 << dmabuf->target, GST_CAPS_FEATURE_MEMORY_GL_MEMORY,
@@ -3403,6 +3401,8 @@ gst_gl_upload_fixate_caps (GstGLUpload * upload, GstPadDirection direction,
     GstCaps *current_method_caps =
         upload->priv->method->transform_caps (upload->priv->method_impl,
         upload->context, GST_PAD_SINK, caps);
+    if (!current_method_caps)
+      goto done;
     GstCaps *tmp = gst_caps_intersect_full (current_method_caps, othercaps,
         GST_CAPS_INTERSECT_FIRST);
 
@@ -3414,6 +3414,7 @@ gst_gl_upload_fixate_caps (GstGLUpload * upload, GstPadDirection direction,
     }
     gst_caps_unref (current_method_caps);
   }
+done:
   GST_OBJECT_UNLOCK (upload);
 
   /* Prefer target 2D->rectangle->oes */

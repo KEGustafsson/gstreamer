@@ -43,6 +43,8 @@ G_BEGIN_DECLS
 /* 7.4.3.3 The value of vps_max_sublayers_minus1
  * shall be in the range of 0 to 6, inclusive */
 #define GST_H266_MAX_SUBLAYERS 7
+/* 3-bit minus1 value, so max is 7+1 */
+#define GST_H266_MAX_SLI_REF_LEVELS 8
 /* 7.4.3.3 vps_num_output_layer_sets_minus2 is u(8) */
 #define GST_H266_MAX_TOTAL_NUM_OLSS 257
 /* 7.4.3.3 vps_num_ptls_minus1 shall be less than TotalNumOlss,
@@ -446,6 +448,7 @@ typedef struct _GstH266DCI                      GstH266DCI;
 
 typedef struct _GstH266BufferingPeriod          GstH266BufferingPeriod;
 typedef struct _GstH266PicTiming                GstH266PicTiming;
+typedef struct _GstH266RegisteredUserData       GstH266RegisteredUserData;
 typedef struct _GstH266DUInfo                   GstH266DUInfo;
 typedef struct _GstH266ScalableNesting          GstH266ScalableNesting;
 typedef struct _GstH266SubPicLevelInfo          GstH266SubPicLevelInfo;
@@ -3071,6 +3074,28 @@ struct _GstH266PicTiming {
 };
 
 /**
+ * GstH266RegisteredUserData:
+ *
+ * The User data registered by Rec. ITU-T T.35 SEI message.
+ *
+ * @country_code: an itu_t_t35_country_code.
+ * @country_code_extension: an itu_t_t35_country_code_extension_byte.
+ *   Should be ignored when @country_code is not 0xff
+ * @size: the size of @data in bytes
+ * @data: the data of itu_t_t35_payload_byte
+ *   excluding @country_code and @country_code_extension
+ *
+ * Since: 1.28
+ */
+struct _GstH266RegisteredUserData
+{
+  guint8 country_code;
+  guint8 country_code_extension;
+  guint size;
+  const guint8 *data;
+};
+
+/**
  * GstH266DUInfo:
  *
  * Structure defining the H266 decoding unit info.
@@ -3171,9 +3196,9 @@ struct _GstH266SubPicLevelInfo {
   guint16 num_subpics_minus1;
   guint8 max_sublayers_minus1;
   guint8 sublayer_info_present_flag;
-  guint8 non_subpic_layers_fraction[GST_H266_MAX_SUBLAYERS][GST_H266_MAX_SUBLAYERS];
-  guint8 ref_level_idc[GST_H266_MAX_SUBLAYERS][GST_H266_MAX_SUBLAYERS];
-  guint8 ref_level_fraction_minus1[GST_H266_MAX_SUBLAYERS][GST_H266_MAX_SLICES_PER_AU][GST_H266_MAX_SUBLAYERS];
+  guint8 non_subpic_layers_fraction[GST_H266_MAX_SLI_REF_LEVELS][GST_H266_MAX_SUBLAYERS];
+  guint8 ref_level_idc[GST_H266_MAX_SLI_REF_LEVELS][GST_H266_MAX_SUBLAYERS];
+  guint8 ref_level_fraction_minus1[GST_H266_MAX_SLI_REF_LEVELS][GST_H266_MAX_SLICES_PER_AU][GST_H266_MAX_SUBLAYERS];
 };
 
 /**
@@ -3230,6 +3255,7 @@ struct _GstH266FrameFieldInfo {
  * @scalable_nesting: scalable nesting sei of #GstH266ScalableNesting.
  * @subpic_level_info: subpicture level info sei of #GstH266SubPicLevelInfo.
  * @frame_field_info: frame field info sei of #GstH266FrameFieldInfo.
+ * @registered_user_data: registered user data sei of #GstH266RegisteredUserData. (Since: 1.28)
  *
  * Since: 1.26
  */
@@ -3245,7 +3271,19 @@ struct _GstH266SEIMessage
     GstH266SubPicLevelInfo subpic_level_info;
     GstH266FrameFieldInfo frame_field_info;
 
+    /**
+     * _GstH266SEIMessage.payload.registered_user_data:
+     *
+     * Registered user data sei of #GstH266RegisteredUserData.
+     *
+     * Since: 1.28
+     */
+    GstH266RegisteredUserData registered_user_data;
+
     /* ... could implement more */
+
+    /*< private >*/
+    gpointer padding[GST_PADDING_LARGE];
   } payload;
 };
 

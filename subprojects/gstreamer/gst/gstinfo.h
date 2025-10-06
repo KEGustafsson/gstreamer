@@ -643,6 +643,14 @@ G_STMT_START{                                        \
  * Initializes a new #GstDebugCategory with the given properties and set to
  * the default threshold.
  *
+ * If your element uses static features, this should be called in
+ * `class_init()` for the feature, and not in `plugin_init()` since that will
+ * not be called if a static feature is registered manually.
+ *
+ * If you need to share the same category across multiple features, you can
+ * move the call to a shared function and use #GOnce to make it re-entrant so
+ * that the category is initialized exactly once.
+ *
  * > This macro expands to nothing if debugging is disabled.
  * >
  * > When naming your category, please follow the following conventions to ensure
@@ -1768,22 +1776,22 @@ void gst_debug_log_id_literal_with_context      (GstLogContext *ctx,
 /* Builder pattern API */
 GST_API
 GstLogContextBuilder* gst_log_context_builder_new           (GstDebugCategory *category,
-                                                             GstLogContextFlags flags);
+                                                             GstLogContextFlags flags) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
 GstLogContextBuilder* gst_log_context_builder_set_hash_flags (GstLogContextBuilder* builder,
-                                                             GstLogContextHashFlags flags);
+                                                             GstLogContextHashFlags flags) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
 GstLogContextBuilder* gst_log_context_builder_set_category  (GstLogContextBuilder* builder,
-                                                             GstDebugCategory* category);
+                                                             GstDebugCategory* category) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
 GstLogContextBuilder* gst_log_context_builder_set_interval  (GstLogContextBuilder* builder,
-                                                             GstClockTime interval);
+                                                             GstClockTime interval) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_API
-GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilder* builder);
+GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilder* builder) G_GNUC_WARN_UNUSED_RESULT;
 
 /**
  * GST_LOG_CONTEXT_BUILDER_NEW:
@@ -1809,7 +1817,7 @@ GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilde
  * Since: 1.28
  */
 #define GST_LOG_CONTEXT_BUILDER_SET_HASH_FLAGS(flags) \
-  gst_log_context_builder_set_hash_flags(builder, (flags))
+  builder = gst_log_context_builder_set_hash_flags(builder, (flags))
 
 /**
  * GST_LOG_CONTEXT_BUILDER_SET_CATEGORY:
@@ -1822,7 +1830,7 @@ GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilde
  * Since: 1.28
  */
 #define GST_LOG_CONTEXT_BUILDER_SET_CATEGORY(category) \
-  gst_log_context_builder_set_category(builder, (category))
+  builder = gst_log_context_builder_set_category(builder, (category))
 
 /**
  * GST_LOG_CONTEXT_BUILDER_SET_INTERVAL:
@@ -1848,7 +1856,7 @@ GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilde
  */
 
 #define GST_LOG_CONTEXT_BUILDER_SET_INTERVAL(interval) \
-  gst_log_context_builder_set_interval(builder, (interval))
+  builder = gst_log_context_builder_set_interval(builder, (interval))
 
 
 /**

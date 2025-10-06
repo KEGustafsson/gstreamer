@@ -47,6 +47,14 @@ executable('d3d12videosink-switch',
   install: false
 )
 
+executable('d3d12fisheyedewarp',
+  ['d3d12fisheyedewarp.cpp', '../key-handler.c'],
+  include_directories : [configinc],
+  dependencies: [gst_dep, gstbase_dep, gstvideo_dep],
+  c_args : gst_plugins_bad_args,
+  install: false
+)
+
 if gstd3d12_dep.found()
   if have_d2d_h and have_dwrite_h and have_d3d12video_h and dwrite_dep.found()
     executable('d3d12videosink-overlay', ['d3d12videosink-overlay.cpp'],
@@ -71,18 +79,20 @@ if gstd3d12_dep.found()
       dependencies: [gst_dep, gstd3d12_dep, gstvideo_dep, d3dcompile_lib, dx_headers_dep],
       install: false
     )
-  endif
-endif
 
-if cc.get_id() == 'msvc' and have_dcomp_h and dcomp_dep.found() and \
-    have_d3d11_h and d3d11_dep.found() and have_dxgi_h and dxgi_dep.found()
-  executable('d3d12swapchainsink-win32', 'd3d12swapchainsink-win32.cpp',
-    c_args : gst_plugins_bad_args + ['-DGST_USE_UNSTABLE_API'],
-    cpp_args : gst_plugins_bad_args + ['-DGST_USE_UNSTABLE_API'],
-    include_directories : [configinc, libsinc],
-    dependencies: [gst_dep, gstvideo_dep, dcomp_dep, d3d11_dep, dxgi_dep],
-    install: false,
-  )
+    if cc.get_id() == 'msvc' and have_dcomp_h and dcomp_dep.found() and \
+        have_d3d11_h and d3d11_dep.found() and have_dxgi_h and dxgi_dep.found()
+      executable('d3d12swapchainsink-win32',
+        ['d3d12swapchainsink-win32.cpp', '../key-handler.c'],
+        c_args : gst_plugins_bad_args + extra_args,
+        cpp_args : gst_plugins_bad_args + extra_args,
+        include_directories : [configinc, libsinc],
+        dependencies: [gst_dep, gstvideo_dep, gstd3d12_dep, d3dcompile_lib,
+                       dx_headers_dep, dcomp_dep, d3d11_dep, dxgi_dep],
+        install: false,
+      )
+    endif
+  endif
 endif
 
 have_winrt_comp_headers = true

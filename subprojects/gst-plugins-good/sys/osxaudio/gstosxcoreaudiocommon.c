@@ -205,8 +205,8 @@ gst_core_audio_bind_device (GstCoreAudio * core_audio)
   OSStatus status;
 
   /* Specify which device we're using. */
-  GST_DEBUG_OBJECT (core_audio->osxbuf, "Bind AudioUnit to device %d",
-      (int) core_audio->device_id);
+  GST_DEBUG_OBJECT (core_audio->osxbuf, "Bind AudioUnit to device %s",
+      core_audio->unique_id);
   status = AudioUnitSetProperty (core_audio->audiounit,
       kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
       &core_audio->device_id, sizeof (AudioDeviceID));
@@ -457,7 +457,7 @@ gst_audio_channel_position_to_core_audio (GstAudioChannelPosition
 /* Performs a best-effort conversion. 'channel' is used for warnings only. */
 GstAudioChannelPosition
 gst_core_audio_channel_label_to_gst (AudioChannelLabel label,
-    int channel, gboolean warn)
+    int channel, gboolean warn, AudioDeviceID device_id)
 {
   switch (label) {
     case kAudioChannelLabel_Left:
@@ -531,14 +531,14 @@ gst_core_audio_channel_label_to_gst (AudioChannelLabel label,
         /* no way to store discrete channel order */
         if (warn)
           GST_WARNING
-              ("Core Audio channel %u labeled kAudioChannelLabel_Discrete_%u -- discrete order will be lost",
-              channel, ((unsigned int) label) & 0xFFFF);
+              ("Device %d has kAudioChannelLabel_Discrete_N channels, order will be lost",
+              device_id);
         return GST_AUDIO_CHANNEL_POSITION_NONE;
       } else {
         if (warn)
           GST_WARNING
-              ("Core Audio channel %u has unsupported label %d and will be skipped",
-              channel, (int) label);
+              ("Device %d channel %u has unsupported label %d, skipping",
+              device_id, channel, (int) label);
         return GST_AUDIO_CHANNEL_POSITION_INVALID;
       }
   }
@@ -570,7 +570,7 @@ gst_core_audio_dump_channel_layout (AudioChannelLayout * channel_layout)
 
 #ifndef HAVE_IOS
 char *
-gst_core_audio_device_get_prop (AudioDeviceID device_id,
+gst_core_audio_device_get_prop_str (AudioDeviceID device_id,
     AudioObjectPropertyElement prop_id)
 {
   OSStatus status = noErr;
@@ -614,6 +614,32 @@ gst_core_audio_device_get_prop (AudioDeviceID device_id,
   CFRelease (prop_val);
 
 beach:
+  return result;
+}
+
+UInt32
+gst_core_audio_device_get_prop_uint32 (AudioDeviceID device_id,
+    AudioObjectPropertyElement prop_id)
+{
+  OSStatus status = noErr;
+  UInt32 propertySize = sizeof (UInt32);
+  UInt32 result = UINT32_MAX;
+
+  AudioObjectPropertyAddress propAddress = {
+    .mSelector = prop_id,
+    .mScope = kAudioObjectPropertyScopeGlobal,
+    .mElement = kAudioObjectPropertyElementMain,
+  };
+
+  /* Get the requested property */
+  status = AudioObjectGetPropertyData (device_id,
+      &propAddress, 0, NULL, &propertySize, &result);
+  if (status != noErr) {
+    GST_WARNING ("Device %i, error code %i while fetching property %"
+        GST_FOURCC_FORMAT, device_id, status,
+        GST_FOURCC_ARGS (GUINT32_FROM_BE (prop_id)));
+  }
+
   return result;
 }
 #endif

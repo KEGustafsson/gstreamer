@@ -899,6 +899,9 @@ class MapInfo:
         if not self.__parent__.unmap(self):
             raise MapError('MappingError', 'Unmapping was not successful')
 
+    def get_data(self):
+        return self.data
+
 
 __all__.append("MapInfo")
 
@@ -1087,6 +1090,10 @@ def init(argv=None):
 
     if Gst.is_initialized():
         return True
+
+    # FIXME: Workaround for pygobject handling nullability wrong
+    if argv is None:
+        argv = []
 
     return real_init(argv)
 

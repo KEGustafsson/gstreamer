@@ -1,5 +1,5 @@
 project('gst-devtools', 'c',
-  version : '1.27.0.1',
+  version : '1.27.2.1',
   meson_version : '>= 1.4',
   default_options : [ 'warning_level=1',
                       'buildtype=debugoptimized' ])
@@ -100,8 +100,7 @@ gmodule_dep = dependency('gmodule-no-export-2.0')
 gtk_dep = dependency('gtk+-3.0', required: false)
 mathlib = cc.find_library('m', required : false)
 dl = cc.find_library('dl', required : false)
-json_dep = dependency('json-glib-1.0',
-    fallback : ['json-glib', 'json_glib_dep'])
+json_dep = dependency('json-glib-1.0')
 
 gst_c_args = ['-DHAVE_CONFIG_H', '-DGST_USE_UNSTABLE_API']
 
@@ -194,7 +193,7 @@ if not get_option('debug_viewer').disabled()
 endif
 subdir('docs')
 
-meson.add_dist_script('scripts/gen-changelog.py', meson.project_name(), '1.24.0', meson.project_version())
+meson.add_dist_script('scripts/gen-changelog.py', meson.project_name(), '1.26.0', meson.project_version())
 
 plugin_names = []
 gst_plugins = []

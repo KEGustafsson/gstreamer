@@ -1,5 +1,5 @@
 project('GStreamer manuals and tutorials', 'c',
-  version: '1.27.0.1',
+  version: '1.27.2.1',
   meson_version : '>= 1.4')
 
 hotdoc_p = find_program('hotdoc')
@@ -66,7 +66,7 @@ libs_configs = []
 if built_subprojects != ''
     foreach project_name: built_subprojects.split(',')
         sub = subproject(project_name)
-        if sub.get_variable('build_hotdoc')
+        if sub.get_variable('build_hotdoc', false)
             message('Building @0@ documentation'.format(project_name))
 
             foreach lib: sub.get_variable('libs_doc', [])
@@ -166,4 +166,4 @@ run_target('release',
   depends: [gstreamer_doc]
 )
 
-meson.add_dist_script('scripts/gen-changelog.py', meson.project_name(), '1.24.0', meson.project_version())
+meson.add_dist_script('scripts/gen-changelog.py', meson.project_name(), '1.26.0', meson.project_version())

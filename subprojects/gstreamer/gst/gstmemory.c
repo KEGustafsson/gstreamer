@@ -61,6 +61,17 @@
  * size.
  *
  * Memory can be efficiently merged when gst_memory_is_span() returns %TRUE.
+ *
+ * {{ PY.md }}
+ *
+ * The Memory objects automatically inherit from #GstMiniObject.
+ *
+ * Following GStreamer's copy-on-write semantics: if you need
+ * to modify a memory that might be shared, call
+ * [Gst.MiniObject.make_writable](gstminiobject.html#gst-miniobject-make-writable)
+ * first to ensure you have a writable copy.
+ *
+ * {{ END_LANG.md }}
  */
 
 #ifdef HAVE_CONFIG_H
@@ -289,6 +300,23 @@ cannot_map:
  * For each gst_memory_map() call, a corresponding gst_memory_unmap() call
  * should be done.
  *
+ * {{ PY.md }}
+ *
+ * ##### Example:
+ *
+ * **Context manager support**: Returns a `Gst.MapInfo` object that can be used
+ * as a context manager for automatic unmapping.
+ *
+ * ``` python
+ * # Context manager automatically handles unmapping
+ * with memory.map(Gst.MapFlags.READWRITE) as mapinfo:
+ *     # Access and modify the memory data
+ *     mapinfo.data[0:4] = b'\x00\x01\x02\x03'
+ *     # mapinfo is automatically unmapped when exiting the with block
+ * ```
+ *
+ * {{ END_LANG.md }}
+ *
  * Returns: %TRUE if the map operation was successful.
  */
 gboolean
@@ -493,4 +521,128 @@ void
 gst_memory_unref (GstMemory * memory)
 {
   gst_mini_object_unref (GST_MINI_OBJECT_CAST (memory));
+}
+
+/**
+ * gst_memory_is_writable:
+ * @memory: a #GstMemory
+ *
+ * Tests if you can safely modify @memory. It is only safe to modify memory when
+ * there is only one owner of the memory - ie, the object is writable.
+ */
+gboolean
+gst_memory_is_writable (const GstMemory * memory)
+{
+  return gst_mini_object_is_writable (GST_MINI_OBJECT_CONST_CAST (memory));
+}
+
+/**
+ * gst_memory_make_writable:
+ * @memory: (transfer full): a #GstMemory
+ *
+ * Returns a writable copy of @memory.
+ *
+ * If there is only one reference count on @memory, the caller must be the owner,
+ * and so this function will return the memory object unchanged. If on the other
+ * hand there is more than one reference on the object, a new memory object will
+ * be returned. The caller's reference on @memory will be removed, and instead the
+ * caller will own a reference to the returned object.
+ *
+ * In short, this function unrefs the memory in the argument and refs the memory
+ * that it returns. Don't access the argument after calling this function. See
+ * also: gst_memory_ref().
+ *
+ * Returns: (transfer full): a writable memory which may or may not be the
+ *     same as @memory
+ */
+GstMemory *
+gst_memory_make_writable (GstMemory * memory)
+{
+  return
+      GST_MEMORY_CAST (gst_mini_object_make_writable (GST_MINI_OBJECT_CAST
+          (memory)));
+}
+
+/**
+ * gst_memory_replace: (skip)
+ * @old_memory: (inout) (transfer full) (nullable): pointer to a pointer to
+ *     a #GstMemory to be replaced.
+ * @new_memory: (transfer none) (allow-none): pointer to a #GstMemory that will
+ *     replace the memory pointed to by @old_memory.
+ *
+ * Modifies a pointer to a #GstMemory to point to a different #GstMemory. The
+ * modification is done atomically (so this is useful for ensuring thread safety
+ * in some cases), and the reference counts are updated appropriately (the old
+ * memory is unreffed, the new is reffed).
+ *
+ * Either @new_memory or the #GstMemory pointed to by @old_memory may be %NULL.
+ *
+ * Returns: %TRUE when @old_memory was different from @new_memory.
+ *
+ * Since: 1.28
+ */
+gboolean
+gst_memory_replace (GstMemory ** old_memory, GstMemory * new_memory)
+{
+  return gst_mini_object_replace ((GstMiniObject **) old_memory,
+      (GstMiniObject *) new_memory);
+}
+
+/**
+ * gst_memory_steal: (skip)
+ * @old_memory: (inout) (transfer full) (nullable): pointer to a
+ *     pointer to a #GstMemory to be stolen.
+ *
+ * Atomically replace the #GstMemory pointed to by @old_memory with %NULL and
+ * return the original memory.
+ * Since: 1.28
+ */
+GstMemory *
+gst_memory_steal (GstMemory ** old_memory)
+{
+  return GST_MEMORY_CAST (gst_mini_object_steal ((GstMiniObject **)
+          old_memory));
+}
+
+/**
+ * gst_memory_take: (skip)
+ * @old_memory: (inout) (transfer full) (nullable): pointer to a
+ *     pointer to a #GstMemory to be stolen.
+ * @new_memory: (nullable) (transfer full): pointer to a #GstMemory that will
+ *     replace the memory pointed to by @old_memory.
+ *
+ * Modifies a pointer to a #GstMemory to point to a different #GstMemory. This
+ * function is similar to gst_memory_replace() except that it takes ownership of
+ * @new_memory.
+ *
+ * Either @new_memory or the #GstMemory pointed to by @old_memory may be %NULL.
+ *
+ * Returns: %TRUE if @new_memory was different from @old_memory
+ * Since: 1.28
+ */
+gboolean
+gst_memory_take (GstMemory ** old_memory, GstMemory * new_memory)
+{
+  return gst_mini_object_take ((GstMiniObject **) old_memory,
+      (GstMiniObject *) new_memory);
+}
+
+/**
+ * gst_map_info_get_data:
+ * @info: a #GstMapInfo
+ * @size: (out): Return location of the size of the data.
+ *
+ * Returns: (transfer none) (array length=size) (nullable): Data of @info.
+ *
+ * Since: 1.28
+ */
+guint8 *
+gst_map_info_get_data (GstMapInfo * info, gsize * size)
+{
+  g_return_val_if_fail (info != NULL, NULL);
+  g_return_val_if_fail (size != NULL, NULL);
+
+  *size = info->size;
+
+  return info->data;
 }

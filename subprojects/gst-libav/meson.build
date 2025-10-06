@@ -1,5 +1,5 @@
 project('gst-libav', 'c',
-  version : '1.27.0.1',
+  version : '1.27.2.1',
   meson_version : '>= 1.4',
   default_options : [ 'warning_level=1',
                       'buildtype=debugoptimized' ])
@@ -18,16 +18,13 @@ gst_version_is_stable = gst_version_minor.is_even()
 gst_version_is_dev = gst_version_minor.is_odd() and gst_version_micro < 90
 
 api_version = '1.0'
-libavfilter_dep = dependency('libavfilter', version: '>= 7.16.100',
-  fallback: ['FFmpeg', 'libavfilter_dep'])
-libavformat_dep = dependency('libavformat', version: '>= 58.12.100',
-  fallback: ['FFmpeg', 'libavformat_dep'])
-libavcodec_dep = dependency('libavcodec', version: '>= 58.18.100',
-  fallback: ['FFmpeg', 'libavcodec_dep'])
-libavutil_dep = dependency('libavutil', version: '>= 56.14.100',
-  fallback: ['FFmpeg', 'libavutil_dep'])
+libavcodec_dep = dependency('libavcodec', version: '>= 58.18.100', allow_fallback: true,
+    default_options: ['suppress_warnings=true'])
+libavfilter_dep = dependency('libavfilter', version: '>= 7.16.100')
+libavformat_dep = dependency('libavformat', version: '>= 58.12.100')
+libavutil_dep = dependency('libavutil', version: '>= 56.14.100')
 
-libav_deps = [libavfilter_dep, libavformat_dep, libavcodec_dep, libavutil_dep]
+libav_deps = [libavcodec_dep, libavfilter_dep, libavformat_dep, libavutil_dep]
 
 cc = meson.get_compiler('c')
 static_build = get_option('default_library') == 'static'
@@ -154,7 +151,8 @@ if cc.has_argument('-fvisibility=hidden')
 endif
 
 # Don't export any symbols from static ffmpeg libraries
-if cc.has_link_argument('-Wl,--exclude-libs=ALL')
+# This also excludes the sanitizer libraries so disable if a sanitizer is enabled
+if get_option('b_sanitize') == 'none' and cc.has_link_argument('-Wl,--exclude-libs=ALL')
   add_project_link_arguments('-Wl,--exclude-libs=ALL', language: 'c')
 endif
 
@@ -258,7 +256,7 @@ endif
 
 configure_file(output: 'config.h', configuration: cdata)
 
-meson.add_dist_script('scripts/gen-changelog.py', meson.project_name(), '1.24.0', meson.project_version())
+meson.add_dist_script('scripts/gen-changelog.py', meson.project_name(), '1.26.0', meson.project_version())
 
 gst_plugins = []
 foreach plugin: plugins

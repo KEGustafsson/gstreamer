@@ -1,9 +1,9 @@
 [wrap-file]
-directory = pygobject-3.42.2
-source_url = https://download.gnome.org/sources/pygobject/3.42/pygobject-3.42.2.tar.xz
-source_fallback_url = https://deb.debian.org/debian/pool/main/p/pygobject/pygobject_3.42.2.orig.tar.xz
-source_filename = pygobject-3.42.2.tar.xz
-source_hash = ade8695e2a7073849dd0316d31d8728e15e1e0bc71d9ff6d1c09e86be52bc957
+directory = pygobject-3.50.1
+source_url = https://download.gnome.org/sources/pygobject/3.50/pygobject-3.50.1.tar.gz
+source_filename = pygobject-3.50.1.tar.gz
+source_hash = a4df4e7adef7f4f01685a763d138eac9396585bfc68a7d31bbe4fbca2de0d7cb
+diff_files = pygobject-3.50.1/0001-gi-Call-os.add_dll_directory-on-Windows-when-possibl.patch
 
 [provide]
 pygobject-3.0 = pygobject_dep

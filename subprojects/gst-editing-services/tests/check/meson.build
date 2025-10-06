@@ -1,3 +1,8 @@
+valgrind_dep = dependency('valgrind', required: false).partial_dependency(compile_args : true)
+if valgrind_dep.found()
+  cdata.set('HAVE_VALGRIND', 1)
+endif
+
 # tests and condition when to skip the test
 ges_tests = [
     ['ges/asset'],
@@ -102,6 +107,7 @@ if gstvalidate_dep.found() and not get_option('tools').disabled()
     'check_keyframes_in_compositor_two_sources': true,
     'check-clip-positioning': true,
     'set-layer-on-command-line': true,
+    'check-zorder': true,
   }
 
   foreach scenario, is_validatetest: scenarios

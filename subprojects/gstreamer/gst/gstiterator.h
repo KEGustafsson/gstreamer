@@ -203,6 +203,36 @@ typedef gboolean          (*GstIteratorFoldFunction)    (const GValue * item, GV
  *
  * #GstIterator base structure. The values of this structure are
  * protected for subclasses, use the methods to use the #GstIterator.
+ *
+ * {{ PY.md }}
+ *
+ * ### Python specific features:
+ *
+ * #### Gst.Iterator.\__iter__
+ *
+ * ``` python
+ * def __iter__(self) -> Iterator:
+ * ```
+ *
+ * GstIterator supports Python iteration protocol:
+ *
+ * ``` python
+ * bin = Gst.Bin()
+ * # Add some elements...
+ *
+ * # Iterate over all elements in the bin
+ * for element in bin.iterate_elements():
+ *     print(f"Element: {element.get_name()}")
+ *
+ * # Convert iterator to list
+ * elements = list(bin.iterate_elements())
+ * ```
+ *
+ * The iterator automatically handles resync when the underlying data
+ * structure is modified during iteration, and raises `Gst.IteratorError`
+ * if iteration fails.
+ *
+ * {{ END_LANG.md }}
  */
 struct _GstIterator {
   /*< protected >*/
@@ -239,19 +269,19 @@ GstIterator*            gst_iterator_new                (guint size,
                                                          GstIteratorNextFunction next,
                                                          GstIteratorItemFunction item,
                                                          GstIteratorResyncFunction resync,
-                                                         GstIteratorFreeFunction free) G_GNUC_MALLOC;
+                                                         GstIteratorFreeFunction free) G_GNUC_MALLOC G_GNUC_WARN_UNUSED_RESULT;
 GST_API
 GstIterator*            gst_iterator_new_list           (GType type,
                                                          GMutex *lock,
                                                          guint32 *master_cookie,
                                                          GList **list,
                                                          GObject * owner,
-                                                         GstIteratorItemFunction item) G_GNUC_MALLOC;
+                                                         GstIteratorItemFunction item) G_GNUC_MALLOC G_GNUC_WARN_UNUSED_RESULT;
 GST_API
 GstIterator*            gst_iterator_new_single         (GType type,
-                                                         const GValue * object) G_GNUC_MALLOC;
+                                                         const GValue * object) G_GNUC_MALLOC G_GNUC_WARN_UNUSED_RESULT;
 GST_API
-GstIterator*            gst_iterator_copy               (const GstIterator *it) G_GNUC_MALLOC;
+GstIterator*            gst_iterator_copy               (const GstIterator *it) G_GNUC_MALLOC G_GNUC_WARN_UNUSED_RESULT;
 
 /* using iterators */
 
@@ -271,7 +301,7 @@ void                    gst_iterator_push               (GstIterator *it, GstIte
 
 GST_API
 GstIterator*            gst_iterator_filter             (GstIterator *it, GCompareFunc func,
-                                                         const GValue * user_data) G_GNUC_MALLOC;
+                                                         const GValue * user_data) G_GNUC_MALLOC G_GNUC_WARN_UNUSED_RESULT;
 GST_API
 GstIteratorResult       gst_iterator_fold               (GstIterator *it,
                                                          GstIteratorFoldFunction func,
