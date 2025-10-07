@@ -14,6 +14,27 @@ host_system = host_machine.system()
 build_system = build_machine.system()
 cc = meson.get_compiler('c')
 
+# Check Xcode version on macOS and enforce meson >= 1.8.3 for Xcode 26+
+# Xcode 26+ ships with Apple Clang 17.0.0 based on LLVM 19
+# which deprecated _LIBCPP_ENABLE_ASSERTIONS. Older meson versions have issues with this.
+if build_system == 'darwin'
+  xcodebuild = find_program('xcodebuild', required: false)
+  if xcodebuild.found()
+    xcode_version_output = run_command(xcodebuild, '-version', check: true)
+    xcode_version_line = xcode_version_output.stdout().strip().split('\n')[0]
+    message('Detected: ' + xcode_version_line)
+    # Extract version number (e.g., "Xcode 26.0" -> "26.0")
+    xcode_version_parts = xcode_version_line.split(' ')
+    if xcode_version_parts.length() >= 2
+      xcode_version = xcode_version_parts[1]
+      # Check if Xcode version >= 26
+      if xcode_version.version_compare('>= 26.0') and not meson.version().version_compare('>= 1.8.3')
+        error('Xcode @0@ requires meson >= 1.8.3, found meson @1@. Please upgrade meson.'.format(xcode_version, meson.version()))
+      endif
+    endif
+  endif
+endif
+
 fs = import('fs')
 gnome = import('gnome')
 pkgconfig = import('pkgconfig')
