@@ -31,8 +31,7 @@ export LIBGL_ALWAYS_SOFTWARE="true"
 # This the hardcoded value for llvmpipe
 export MESA_VK_DEVICE_SELECT="10005:0"
 
-./gst-env.py \
-    "--builddir=$builddir" \
+meson devenv -C $builddir \
     gst-validate-launcher "$tests" \
     --jobs "$jobs" \
     --check-bugs \
