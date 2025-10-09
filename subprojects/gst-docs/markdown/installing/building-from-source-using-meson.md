@@ -112,12 +112,12 @@ Once meson is done configuring, you can either:
    ``` shell
    cd <build_directory>
    ninja
-   ``` 
+   ```
 2. *or* instead of switching to the build directory every time you wish to
    execute `ninja` commands, you can just specify the build directory as an
    argument. The advantage of this option is that you can run it from anywhere
    (instead of changing to the ninja directory)
-   
+
    ``` shell
    ninja -C </path/to/build_directory>
    ```
@@ -151,6 +151,67 @@ therefore not compatible with some workflows.
 *NOTE*: you cannot use `meson` or reconfigure with `ninja` within the virtual
 environment, therefore build before entering the environment or build from
 another terminal/terminal-tab.
+
+### Using GStreamer environment scripts (alternative to gst-env.py)
+
+Similar to Python's virtualenv, GStreamer can generate shell environment scripts
+that modify your current shell environment instead of spawning a new shell.
+
+The gstenv scripts are automatically generated during the build in
+`<build_directory>/` and support multiple shells. Once active, your shell prompt
+will show `[gst-VERSION]` to indicate the environment is active. The gstenv
+scripts provide `ninja` and `meson` wrapper functions that temporarily exit the
+environment before running these commands, avoiding build system detection issues.
+
+#### Bash and Zsh
+
+``` shell
+source build/gstenv
+# ... work with GStreamer ...
+gstenvexit
+```
+
+#### Fish shell
+
+``` shell
+source build/gstenv.fish
+# ... work with GStreamer ...
+gstenvexit
+```
+
+#### C shell and Tcsh
+
+``` shell
+source build/gstenv.csh
+# ... work with GStreamer ...
+gstenvexit
+```
+
+#### Nushell
+
+``` shell
+overlay use build/gstenv.nu
+# ... work with GStreamer ...
+overlay hide gstenv
+```
+
+Note: Nushell uses `overlay hide` to exit instead of `gstenvexit`.
+
+#### PowerShell
+
+``` shell
+. build\gstenv.ps1
+# ... work with GStreamer ...
+gstenvexit
+```
+
+#### Windows CMD
+
+``` shell
+build\gstenv.bat
+REM ... work with GStreamer ...
+gstenvexit
+```
 
 ### How does it work?
 

@@ -689,6 +689,26 @@ endif
 
 run_target('devenv', command : devenv_cmd)
 
+
+# Generate gstenv scripts for sourcing (like Python venv)
+# This solves the macOS SIP issue by allowing users to source the script
+# instead of spawning a subshell, which allows DYLD_LIBRARY_PATH to be set
+
+# Generate GStreamer environment scripts for all shells (mimicking Python venv)
+# The scripts are generated in builddir root:
+# gstenv, gstenv.fish, gstenv.csh, gstenv.ps1, gstenv.nu
+# Uses custom_target with depfile to only rebuild when templates change
+custom_target('gst-env-scripts',
+  output: ['gstenv', 'gstenv.fish', 'gstenv.csh', 'gstenv.ps1', 'gstenv.nu'],
+  command: [setenv,
+    '--builddir=@0@'.format(meson.global_build_root()),
+    '--srcdir=@0@'.format(meson.global_source_root()),
+    '--generate-env-scripts',
+    '--depfile=@DEPFILE@'],
+  depfile: '.gstenv.d',
+  build_by_default: true,
+  build_always_stale: false)
+
 if orc_subproject.found() and orc_update_targets.length() > 0
   alias_target('update-orc-dist', orc_update_targets)
 endif

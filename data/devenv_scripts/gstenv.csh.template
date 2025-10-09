@@ -1,0 +1,28 @@
+# This file must be used with "source gstenv.csh" *from csh*.
+# You cannot run it directly.
+
+set newline='\
+'
+
+alias gstenvexit 'test $?_OLD_GST_PS1 != 0 && set prompt="$_OLD_GST_PS1:q" && unset _OLD_GST_PS1; {restore_vars_csh} unsetenv GST_ENV_ACTIVE; test "\!:*" != "nondestructive" && unalias gstenvexit'
+
+# Unset irrelevant variables.
+gstenvexit nondestructive
+
+# Set environment variables
+{export_vars_csh}
+
+# Mark that environment is active
+setenv GST_ENV_ACTIVE "{gst_version}"
+
+# Update prompt
+if ( $?prompt ) then
+    set _OLD_GST_PS1="$prompt:q"
+    if ( "$prompt:q" =~ *"$newline:q"* ) then
+        :
+    else
+        set prompt = '[gst-{gst_version}] '"$prompt:q"
+    endif
+endif
+
+rehash

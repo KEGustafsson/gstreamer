@@ -1,0 +1,47 @@
+# GStreamer development environment module for Nushell
+# Enter environment with `overlay use gstenv.nu`
+# Exit environment with `overlay hide gstenv`
+
+export-env {{
+    def has-env [...names] {{
+        $names | each {{|n|
+            $n in $env
+        }} | all {{|i| $i == true}}
+    }}
+
+{export_vars_nu}
+
+    let new_env = {{
+        GST_ENV_ACTIVE: "{gst_version}"
+    }}
+    | merge $old_gst_vars
+    | merge $gst_vars
+
+    # Update prompt with gst version prefix
+    let gst_prefix = '[gst-{gst_version}] '
+
+    let old_prompt_command = (if (has-env 'PROMPT_COMMAND') {{
+        $env.PROMPT_COMMAND
+    }} else {{
+        ''
+    }})
+
+    let new_prompt = (if (has-env 'PROMPT_COMMAND') {{
+        if 'closure' in ($old_prompt_command | describe) {{
+            {{|| $'($gst_prefix)(do $old_prompt_command)' }}
+        }} else {{
+            {{|| $'($gst_prefix)($old_prompt_command)' }}
+        }}
+    }} else {{
+        {{|| $'($gst_prefix)' }}
+    }})
+
+    let new_env = ($new_env | merge {{
+        PROMPT_COMMAND: $new_prompt
+        _OLD_GST_PROMPT_COMMAND: $old_prompt_command
+    }})
+
+    load-env $new_env
+}}
+
+export alias gstenvexit = overlay hide gstenv
