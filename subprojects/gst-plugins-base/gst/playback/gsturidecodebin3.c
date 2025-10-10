@@ -1353,6 +1353,8 @@ uri_src_block_probe (GstPad * pad, GstPadProbeInfo * info,
     switch_and_activate_input_locked (handler->uridecodebin,
         handler->play_item);
     ret = GST_PAD_PROBE_REMOVE;
+  } else if (g_atomic_int_get (&handler->uridecodebin->shutdown)) {
+    goto shutdown;
   } else if (play_item_has_all_pads (handler->play_item)) {
     /* We have all expected pads for this play item but the current input
      * play item isn't done yet, wait for it */
