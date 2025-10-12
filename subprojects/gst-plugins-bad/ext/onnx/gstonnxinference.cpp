@@ -138,6 +138,7 @@ gst_onnx_inference_set_caps (GstBaseTransform * trans, GstCaps * incaps,
 static gboolean gst_onnx_inference_start (GstBaseTransform * trans);
 static gboolean gst_onnx_inference_stop (GstBaseTransform * trans);
 
+#define gst_onnx_inference_parent_class parent_class
 G_DEFINE_TYPE (GstOnnxInference, gst_onnx_inference, GST_TYPE_BASE_TRANSFORM);
 
 GType gst_onnx_optimization_level_get_type (void);
@@ -336,6 +337,7 @@ gst_onnx_inference_class_init (GstOnnxInferenceClass * klass)
       "Filter/Effect/Video",
       "Apply neural network to video frames and create tensor output",
       "Aaron Boxer <aaron.boxer@collabora.com>");
+
   gst_element_class_add_pad_template (element_class,
       gst_static_pad_template_get (&gst_onnx_inference_sink_template));
   gst_element_class_add_pad_template (element_class,
@@ -366,6 +368,9 @@ gst_onnx_inference_init (GstOnnxInference * self)
   /* TODO: at the moment onnx inference only support video output. We
    * should revisit this once we generalize this aspect */
   self->tensors = gst_structure_new_empty ("video/x-raw");
+
+  /* Passthrough would propagate tensors caps upstream */
+  gst_base_transform_set_prefer_passthrough(GST_BASE_TRANSFORM (self), FALSE);
 }
 
 static void
@@ -535,10 +540,23 @@ gst_onnx_inference_transform_caps (GstBaseTransform *
     gst_caps_replace (&restrictions, intersect);
     gst_caps_unref (tensors_caps);
     gst_caps_unref (intersect);
+    other_caps = gst_caps_intersect_full (caps, restrictions,
+        GST_CAPS_INTERSECT_FIRST);
+
+  } else if (direction == GST_PAD_SRC) {
+    /* Remove tensors from caps if no upstream element produce tensors. */
+    GstCaps *tmp_caps = gst_caps_copy (caps);
+
+    if (!gst_caps_is_empty(tmp_caps)) {
+      GstStructure *tstruct = gst_caps_get_structure(tmp_caps, 0);
+      gst_structure_remove_field(tstruct, "tensors");
+    }
+
+    other_caps = gst_caps_intersect_full (tmp_caps, restrictions,
+        GST_CAPS_INTERSECT_FIRST);
+    gst_caps_unref (tmp_caps);
   }
 
-  other_caps = gst_caps_intersect_full (caps, restrictions,
-                                        GST_CAPS_INTERSECT_FIRST);
   gst_caps_unref (restrictions);
 
  done:
@@ -597,6 +615,115 @@ gst_onnx_inference_stop (GstBaseTransform * trans)
   GST_OBJECT_UNLOCK (self);
 
   return TRUE;
+}
+static GstCaps *
+gst_onnx_inference_query_caps (GstBaseTransform * trans, GstPad * pad,
+    GstCaps * filter)
+{
+  GstPad *otherpad;
+  GstCaps *peercaps = NULL, *caps, *temp, *peerfilter = NULL;
+  GstCaps *templ, *otempl;
+
+  otherpad = (pad == trans->srcpad) ? trans->sinkpad : trans->srcpad;
+
+  templ = gst_pad_get_pad_template_caps (pad);
+  otempl = gst_pad_get_pad_template_caps (otherpad);
+
+  /* first prepare the filter to be sent onwards. We need to filter and
+   * transform it to valid caps for the otherpad. */
+  if (filter) {
+    GST_DEBUG_OBJECT (pad, "filter caps  %" GST_PTR_FORMAT, filter);
+
+    /* filtered against our padtemplate of this pad */
+    GST_DEBUG_OBJECT (pad, "our template  %" GST_PTR_FORMAT, templ);
+    temp = gst_caps_intersect_full (filter, templ, GST_CAPS_INTERSECT_FIRST);
+    GST_DEBUG_OBJECT (pad, "intersected %" GST_PTR_FORMAT, temp);
+
+    /* then see what we can transform this to */
+    peerfilter = gst_onnx_inference_transform_caps (trans,
+        GST_PAD_DIRECTION (pad), temp, NULL);
+    GST_DEBUG_OBJECT (pad, "transformed  %" GST_PTR_FORMAT, peerfilter);
+    gst_caps_unref (temp);
+
+    if (peerfilter) {
+      if (!gst_caps_is_empty (peerfilter)) {
+        /* and filter against the template of the other pad */
+        GST_DEBUG_OBJECT (pad, "other template  %" GST_PTR_FORMAT, otempl);
+        /* We keep the caps sorted like the returned caps */
+        temp =
+            gst_caps_intersect_full (peerfilter, otempl,
+            GST_CAPS_INTERSECT_FIRST);
+        GST_DEBUG_OBJECT (pad, "intersected %" GST_PTR_FORMAT, temp);
+        gst_caps_unref (peerfilter);
+        peerfilter = temp;
+      }
+
+      /* If we filter out everything, bail out */
+      if (peerfilter && gst_caps_is_empty (peerfilter)) {
+        GST_DEBUG_OBJECT (pad, "peer filter caps are empty");
+        caps = peerfilter;
+        peerfilter = NULL;
+        goto done;
+      }
+    }
+  }
+
+  GST_DEBUG_OBJECT (pad, "peer filter caps %" GST_PTR_FORMAT, peerfilter);
+
+  /* query the peer with the transformed filter */
+  peercaps = gst_pad_peer_query_caps (otherpad, peerfilter);
+
+  if (peerfilter)
+    gst_caps_unref (peerfilter);
+
+  if (peercaps) {
+    GST_DEBUG_OBJECT (pad, "peer caps  %" GST_PTR_FORMAT, peercaps);
+
+    /* filtered against our padtemplate on the other side */
+    GST_DEBUG_OBJECT (pad, "other template  %" GST_PTR_FORMAT, otempl);
+    temp = gst_caps_intersect_full (peercaps, otempl, GST_CAPS_INTERSECT_FIRST);
+    GST_DEBUG_OBJECT (pad, "intersected %" GST_PTR_FORMAT, temp);
+  } else {
+    temp = gst_caps_ref (otempl);
+  }
+
+  /* then see what we can transform this to */
+  caps = gst_onnx_inference_transform_caps (trans,
+      GST_PAD_DIRECTION (otherpad), temp, filter);
+  GST_DEBUG_OBJECT (pad, "transformed  %" GST_PTR_FORMAT, caps);
+  gst_caps_unref (temp);
+  if (caps == NULL || gst_caps_is_empty (caps))
+    goto done;
+
+  if (peercaps) {
+    /* and filter against the template of this pad */
+    GST_DEBUG_OBJECT (pad, "our template  %" GST_PTR_FORMAT, templ);
+    /* We keep the caps sorted like the returned caps */
+    temp = gst_caps_intersect_full (caps, templ, GST_CAPS_INTERSECT_FIRST);
+    GST_DEBUG_OBJECT (pad, "intersected %" GST_PTR_FORMAT, temp);
+    gst_caps_unref (caps);
+    caps = temp;
+
+  } else {
+    gst_caps_unref (caps);
+    /* no peer or the peer can do anything, our padtemplate is enough then */
+    if (filter) {
+      caps = gst_caps_intersect_full (filter, templ, GST_CAPS_INTERSECT_FIRST);
+    } else {
+      caps = gst_caps_ref (templ);
+    }
+  }
+
+done:
+  GST_DEBUG_OBJECT (trans, "returning  %" GST_PTR_FORMAT, caps);
+
+  if (peercaps)
+    gst_caps_unref (peercaps);
+
+  gst_caps_unref (templ);
+  gst_caps_unref (otempl);
+
+  return caps;
 }
 
 static gboolean
