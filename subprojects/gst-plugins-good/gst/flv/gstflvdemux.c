@@ -86,7 +86,8 @@ static GstStaticPadTemplate video_src_template =
     GST_STATIC_CAPS ("video/x-flash-video, flvversion=(int) 1; "
         "video/x-flash-screen; "
         "video/x-vp6-flash; " "video/x-vp6-alpha; "
-        "video/x-h264, stream-format=avc;")
+        "video/x-h264, stream-format=avc;"
+        "video/x-av1, stream-format=obu-stream; ")
     );
 
 #define gst_flv_demux_parent_class parent_class
@@ -1196,7 +1197,7 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
       GST_FLOW_ERROR);
 
   /* Error out on tags with too small headers */
-  if (gst_buffer_get_size (buffer) < 11) {
+  if (gst_buffer_get_size (buffer) < MESSAGE_HEADER_SIZE) {
     GST_ERROR_OBJECT (demux, "Too small tag size (%" G_GSIZE_FORMAT ")",
         gst_buffer_get_size (buffer));
     return GST_FLOW_ERROR;
@@ -1219,7 +1220,7 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
   flags = GST_READ_UINT8 (data + 7);
 
   /* Silently skip buffers with no data */
-  if (map.size == 11)
+  if (map.size == MESSAGE_HEADER_SIZE)
     goto beach;
 
   /* Channels */
@@ -1478,53 +1479,66 @@ beach:
 }
 
 static gboolean
-gst_flv_demux_video_negotiate (GstFlvDemux * demux, guint32 codec_tag)
+gst_flv_demux_video_negotiate (GstFlvDemux * demux, guint32 codec_tag,
+    gboolean is_ex_header, guint32 fourcc)
 {
   gboolean ret = FALSE;
   GstCaps *caps = NULL, *old_caps;
   GstEvent *event;
   gchar *stream_id;
 
-  /* Generate caps for that pad */
-  switch (codec_tag) {
-    case 2:
-      caps =
-          gst_caps_new_simple ("video/x-flash-video", "flvversion", G_TYPE_INT,
-          1, NULL);
-      break;
-    case 3:
-      caps = gst_caps_new_empty_simple ("video/x-flash-screen");
-      break;
-    case 4:
-      caps = gst_caps_new_empty_simple ("video/x-vp6-flash");
-      break;
-    case 5:
-      caps = gst_caps_new_empty_simple ("video/x-vp6-alpha");
-      break;
-    case 7:
-      if (!demux->video_codec_data) {
-        GST_DEBUG_OBJECT (demux, "don't have h264 codec data yet");
-        ret = TRUE;
-        goto done;
-      }
-      caps =
-          gst_caps_new_simple ("video/x-h264", "stream-format", G_TYPE_STRING,
-          "avc", NULL);
-      break;
-      /* The following two are non-standard but apparently used, see in ffmpeg
-       * https://git.videolan.org/?p=ffmpeg.git;a=blob;f=libavformat/flvdec.c;h=2bf1e059e1cbeeb79e4af9542da23f4560e1cf59;hb=b18d6c58000beed872d6bb1fe7d0fbe75ae26aef#l254
-       * https://git.videolan.org/?p=ffmpeg.git;a=blob;f=libavformat/flvdec.c;h=2bf1e059e1cbeeb79e4af9542da23f4560e1cf59;hb=b18d6c58000beed872d6bb1fe7d0fbe75ae26aef#l282
-       */
-    case 8:
-      caps = gst_caps_new_empty_simple ("video/x-h263");
-      break;
-    case 9:
-      caps =
-          gst_caps_new_simple ("video/mpeg", "mpegversion", G_TYPE_INT, 4,
-          "systemstream", G_TYPE_BOOLEAN, FALSE, NULL);
-      break;
-    default:
-      GST_WARNING_OBJECT (demux, "unsupported video codec tag %u", codec_tag);
+  if (!is_ex_header) {
+    /* Generate caps for that pad */
+    switch (codec_tag) {
+      case 2:
+        caps =
+            gst_caps_new_simple ("video/x-flash-video", "flvversion",
+            G_TYPE_INT, 1, NULL);
+        break;
+      case 3:
+        caps = gst_caps_new_empty_simple ("video/x-flash-screen");
+        break;
+      case 4:
+        caps = gst_caps_new_empty_simple ("video/x-vp6-flash");
+        break;
+      case 5:
+        caps = gst_caps_new_empty_simple ("video/x-vp6-alpha");
+        break;
+      case 7:
+        if (!demux->video_codec_data) {
+          GST_DEBUG_OBJECT (demux, "don't have h264 codec data yet");
+          ret = TRUE;
+          goto done;
+        }
+        caps =
+            gst_caps_new_simple ("video/x-h264", "stream-format", G_TYPE_STRING,
+            "avc", NULL);
+        break;
+        /* The following two are non-standard but apparently used, see in ffmpeg
+         * https://git.videolan.org/?p=ffmpeg.git;a=blob;f=libavformat/flvdec.c;h=2bf1e059e1cbeeb79e4af9542da23f4560e1cf59;hb=b18d6c58000beed872d6bb1fe7d0fbe75ae26aef#l254
+         * https://git.videolan.org/?p=ffmpeg.git;a=blob;f=libavformat/flvdec.c;h=2bf1e059e1cbeeb79e4af9542da23f4560e1cf59;hb=b18d6c58000beed872d6bb1fe7d0fbe75ae26aef#l282
+         */
+      case 8:
+        caps = gst_caps_new_empty_simple ("video/x-h263");
+        break;
+      case 9:
+        caps =
+            gst_caps_new_simple ("video/mpeg", "mpegversion", G_TYPE_INT, 4,
+            "systemstream", G_TYPE_BOOLEAN, FALSE, NULL);
+        break;
+      default:
+        GST_WARNING_OBJECT (demux, "unsupported video codec tag %u", codec_tag);
+    }
+  } else {
+    switch (fourcc) {
+      case GST_MAKE_FOURCC ('a', 'v', '0', '1'):
+        caps =
+            gst_caps_new_simple ("video/x-av1", "stream-format", G_TYPE_STRING,
+            "obu-stream", NULL);
+        break;
+      default:
+        GST_WARNING_OBJECT (demux, "unsupported fourcc tag %c", fourcc);
+    }
   }
 
   if (G_UNLIKELY (!caps)) {
@@ -1623,6 +1637,7 @@ done:
   if (G_LIKELY (ret)) {
     /* Store the caps we have set */
     demux->video_codec_tag = codec_tag;
+    demux->fourcc = fourcc;
 
     if (caps) {
       GST_DEBUG_OBJECT (demux->video_pad, "successfully negotiated caps %"
@@ -1651,6 +1666,8 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
   guint32 dts = 0, codec_data = 1, dts_ext = 0;
   gint32 cts = 0;
   gboolean keyframe = FALSE;
+  gboolean is_ex_header = FALSE;
+  guint32 fourcc = 0;
   guint8 flags = 0, codec_tag = 0;
   GstBuffer *outbuf;
   GstMapInfo map;
@@ -1700,6 +1717,7 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
     keyframe = TRUE;
   }
   /* Codec tag */
+  is_ex_header = flags & (0x8 << 4);
   codec_tag = flags & 0x0F;
   if (codec_tag == 4 || codec_tag == 5) {
     codec_data = 2;
@@ -1718,8 +1736,16 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
     GST_LOG_OBJECT (demux, "got cts %d", cts);
   }
 
-  GST_LOG_OBJECT (demux, "video tag with codec tag %u, keyframe (%d) "
-      "(flags %02X)", codec_tag, keyframe, flags);
+  if (!is_ex_header) {
+    GST_LOG_OBJECT (demux, "video tag with codec tag %u, keyframe (%d) "
+        "(flags %02X)", codec_tag, keyframe, flags);
+  } else {
+    fourcc = GST_READ_UINT32_BE (data + 8);
+    GST_LOG_OBJECT (demux,
+        "video tag with extended header, fourcc: %" GST_FOURCC_FORMAT,
+        GST_FOURCC_ARGS (fourcc));
+    codec_data = 5;
+  }
 
   if (codec_tag == 7) {
     guint8 avc_packet_type = GST_READ_UINT8 (data + 8);
@@ -1742,7 +1768,7 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
             demux->tag_data_size - codec_data);;
         /* Use that buffer data in the caps */
         if (demux->video_pad)
-          gst_flv_demux_video_negotiate (demux, codec_tag);
+          gst_flv_demux_video_negotiate (demux, codec_tag, FALSE, -1);
         goto beach;
       }
       case 1:
@@ -1783,7 +1809,7 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
     gst_pad_set_active (demux->video_pad, TRUE);
 
     /* Needs to be active before setting caps */
-    if (!gst_flv_demux_video_negotiate (demux, codec_tag)) {
+    if (!gst_flv_demux_video_negotiate (demux, codec_tag, is_ex_header, fourcc)) {
       gst_object_unref (demux->video_pad);
       demux->video_pad = NULL;
       ret = GST_FLOW_ERROR;
@@ -1822,12 +1848,13 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
   }
 
   /* Check if caps have changed */
-  if (G_UNLIKELY (codec_tag != demux->video_codec_tag || demux->got_par)) {
+  if (G_UNLIKELY (codec_tag != demux->video_codec_tag || demux->got_par
+          || fourcc != demux->fourcc)) {
     GST_DEBUG_OBJECT (demux, "video settings have changed, changing caps");
-    if (codec_tag != demux->video_codec_tag)
+    if (!is_ex_header && codec_tag != demux->video_codec_tag)
       gst_buffer_replace (&demux->video_codec_data, NULL);
 
-    if (!gst_flv_demux_video_negotiate (demux, codec_tag)) {
+    if (!gst_flv_demux_video_negotiate (demux, codec_tag, is_ex_header, fourcc)) {
       ret = GST_FLOW_ERROR;
       goto beach;
     }
@@ -1988,15 +2015,16 @@ gst_flv_demux_parse_tag_timestamp (GstFlvDemux * demux, gboolean index,
 
   tag_data_size = GST_READ_UINT24_BE (data + 1);
 
-  if (size >= tag_data_size + 11 + 4) {
-    if (GST_READ_UINT32_BE (data + tag_data_size + 11) != tag_data_size + 11) {
+  if (size >= tag_data_size + MESSAGE_HEADER_SIZE + 4) {
+    if (GST_READ_UINT32_BE (data + tag_data_size + MESSAGE_HEADER_SIZE) !=
+        tag_data_size + MESSAGE_HEADER_SIZE) {
       GST_WARNING_OBJECT (demux, "Invalid tag size");
       goto exit;
     }
   }
 
   if (tag_size)
-    *tag_size = tag_data_size + 11 + 4;
+    *tag_size = tag_data_size + MESSAGE_HEADER_SIZE + 4;
 
   data += 4;
 
@@ -2049,7 +2077,7 @@ gst_flv_demux_parse_tag_type (GstFlvDemux * demux, GstBuffer * buffer)
   /* Tag size is 1 byte of type + 3 bytes of size + 7 bytes + tag data size +
    * 4 bytes of previous tag size */
   demux->tag_data_size = GST_READ_UINT24_BE (map.data + 1);
-  demux->tag_size = demux->tag_data_size + 11;
+  demux->tag_size = demux->tag_data_size + MESSAGE_HEADER_SIZE;
 
   GST_LOG_OBJECT (demux, "tag data size is %" G_GUINT64_FORMAT,
       demux->tag_data_size);
@@ -2808,11 +2836,11 @@ gst_flv_demux_get_metadata (GstFlvDemux * demux)
   /* a consistency check */
   gst_buffer_map (buffer, &map, GST_MAP_READ);
   size = GST_READ_UINT24_BE (map.data + 1);
-  if (size != tag_size - 11) {
+  if (size != tag_size - MESSAGE_HEADER_SIZE) {
     gst_buffer_unmap (buffer, &map);
     GST_DEBUG_OBJECT (demux,
         "tag size %" G_GSIZE_FORMAT ", expected %" G_GSIZE_FORMAT
-        ", corrupt or truncated file", size, tag_size - 11);
+        ", corrupt or truncated file", size, tag_size - MESSAGE_HEADER_SIZE);
     goto exit;
   }
 
