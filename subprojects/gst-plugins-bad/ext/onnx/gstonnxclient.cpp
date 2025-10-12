@@ -236,6 +236,9 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
                                      GstStructure * tensors)
   {
     OrtStatus *status;
+    GstStructure *tensors_s = NULL;
+    GValue v_tensors_set = G_VALUE_INIT;
+
     if (session)
       return true;
 
@@ -307,7 +310,7 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
         sessionOptions.DisableCpuMemArena();
         break;
 #endif
- 
+
       default:
         Ort::ThrowOnError (OrtSessionOptionsAppendExecutionProvider_CPU
             (sessionOptions, 1));
@@ -380,6 +383,18 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
         return false;
       }
 
+      Ort::AllocatedStringPtr group_id =
+        metaData.LookupCustomMetadataMapAllocated ("group-id", ortAllocator);
+
+      if (!group_id)
+        return false;
+
+      if (session->GetOutputCount() != 0) {
+        tensors_s = gst_structure_new_empty ("tensorgroups");
+        g_value_init (&v_tensors_set, GST_TYPE_SET);
+      }
+
+
       size_t i = 0;
       for (auto & name:outputNamesRaw) {
         Ort::TypeInfo ti = session->GetOutputTypeInfo(i++);
@@ -417,6 +432,8 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
               name, GST_MODEL_OBJECT_DETECTOR_NUM_DETECTIONS);
           outputIds.push_back (quark);
         } else {
+          g_object_unref(tensors_s);
+          g_value_unset(&v_tensors_set);
           GST_ERROR_OBJECT (debug_parent, "Failed to look up id for key %s", name);
           return false;
         }
@@ -429,31 +446,58 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
 
         /* Setting dims */
         GValue val_dims = G_VALUE_INIT, val = G_VALUE_INIT;
+        GValue val_dims_order = G_VALUE_INIT, val_caps = G_VALUE_INIT;
+        GValue val_tid = G_VALUE_INIT;
         gst_value_array_init(&val_dims, card);
-        g_value_init(&val, G_TYPE_INT);
+        g_value_init (&val, G_TYPE_INT);
+        g_value_init (&val_dims_order, G_TYPE_STRING);
+        g_value_init (&val_caps, GST_TYPE_CAPS);
+        g_value_init (&val_tid, G_TYPE_STRING);
+
+        /* TODO: replace this with dims_order value (row-major vs
+         * col-major) retrieved from ModelInfo when we're integrated ModelInfo.
+         * I haven't found a way to retrieve is the model use store data in
+         * row-major or col-major way. Hard coding it for now to row-major as
+         * it is the most common.
+         */
+        g_value_set_string(&val_dims_order, "row-major");
+        g_value_set_string(&val_tid, res.get());
 
         for (auto &dim : type_shape.GetShape()) {
           g_value_set_int(&val, dim > 0 ? dim : 0);
           gst_value_array_append_value(&val_dims, &val);
         }
-        gst_structure_take_value(tensor_desc, "dims", &val_dims);
-        g_value_unset(&val_dims);
-        g_value_unset(&val);
+        gst_structure_take_value (tensor_desc, "dims-order", &val_dims_order);
+        gst_structure_take_value (tensor_desc, "dims", &val_dims);
+        gst_structure_take_value (tensor_desc, "tensor-id", &val_tid);
+        g_value_unset (&val);
 
         /* Setting datatype */
-        if (!setTensorDescDatatype(type, tensor_desc))
+        if (!setTensorDescDatatype(type, tensor_desc)) {
+          gst_structure_free (tensor_desc);
+          g_object_unref(tensors_s);
+          g_value_unset(&v_tensors_set);
           return false;
+        }
+        /* tensor caps */
+        GstCaps *tensor_caps = gst_caps_new_full (tensor_desc, NULL);
 
-        /* Setting tensors caps */
-        gst_structure_set(tensors, res.get(), GST_TYPE_CAPS,
-                          gst_caps_new_full(tensor_desc, NULL), NULL);
+        /* Appent tensor caps to set */
+        gst_value_set_caps (&val_caps, tensor_caps);
+        gst_caps_unref(tensor_caps);
+        gst_value_set_append_and_take_value(&v_tensors_set, &val_caps);
+      }
+
+      if (tensors_s != NULL) {
+        gst_structure_set_value (tensors_s, group_id.get(), &v_tensors_set);
+        gst_structure_set (tensors, "tensors", GST_TYPE_STRUCTURE, tensors_s,
+            NULL);
       }
 
     } catch (Ort::Exception & ortex) {
       GST_ERROR_OBJECT (debug_parent, "%s", ortex.what ());
       return false;
     }
-
 
     return true;
   }
@@ -491,8 +535,7 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
   {
     size_t num_tensors = outputNamesRaw.size ();
     GstTensorMeta *tmeta = gst_buffer_add_tensor_meta (buffer);
-    tmeta->num_tensors = num_tensors;
-    tmeta->tensors = g_new (GstTensor *, num_tensors);
+    GstTensor **tensors = g_new (GstTensor *, num_tensors);
     bool hasIds = outputIds.size () == num_tensors;
     for (size_t i = 0; i < num_tensors; i++) {
       Ort::Value outputTensor = std::move (outputs[i]);
@@ -502,7 +545,7 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
 
       auto tensorShape = outputTensor.GetTensorTypeAndShapeInfo ().GetShape ();
       GstTensor *tensor = gst_tensor_alloc (tensorShape.size ());
-      tmeta->tensors[i] = tensor;
+      tensors[i] = tensor;
 
       if (hasIds)
         tensor->id = outputIds[i];
@@ -535,13 +578,17 @@ GstOnnxClient::GstOnnxClient (GstElement *debug_parent):debug_parent(debug_paren
       } else {
         GST_ERROR_OBJECT (debug_parent,
             "Output tensor is not FLOAT32 or INT32, not supported");
-        gst_buffer_remove_meta (buffer, (GstMeta *) tmeta);
+
+        for (; (ssize_t)i >= 0; i--) {
+          gst_tensor_free (tensors[i]);
+        }
+        g_free (tensors);
+
         return NULL;
       }
     }
-
+    gst_tensor_meta_set (tmeta, num_tensors, tensors);
     return tmeta;
-
   }
 
   std::vector < Ort::Value > GstOnnxClient::run (uint8_t * img_data,
