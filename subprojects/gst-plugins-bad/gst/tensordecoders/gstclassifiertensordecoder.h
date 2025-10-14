@@ -41,6 +41,7 @@ G_DECLARE_FINAL_TYPE (GstClassifierTensorDecoder, gst_classifier_tensor_decoder,
  * @labels_file: Path where to read class labels
  * @class_quark: Class labels quark representation
  * @softmax_res: Soft-max of output vector
+ * @class_count: Class count
  *
  * Since: 1.24
  */
@@ -51,6 +52,7 @@ struct _GstClassifierTensorDecoder
   gchar *labels_file;
   GArray *class_quark;
   GArray *softmax_res;
+  gsize class_count;
 };
 
 struct _GstClassifierTensorDecoderClass
