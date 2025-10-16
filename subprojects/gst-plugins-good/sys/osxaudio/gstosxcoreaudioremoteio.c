@@ -52,12 +52,9 @@ gst_core_audio_pause_processing_impl (GstCoreAudio * core_audio)
       core_audio->element->io_proc, (gulong) core_audio->device_id);
 
   if (core_audio->io_proc_active) {
-    /* CoreAudio isn't threadsafe enough to do this here;
-     * we must deactivate the render callback elsewhere. See:
-     * http://lists.apple.com/archives/Coreaudio-api/2006/Mar/msg00010.html
-     */
-    core_audio->io_proc_needs_deactivation = TRUE;
+    gst_core_audio_remove_render_callback (core_audio);
   }
+
   return TRUE;
 }
 
