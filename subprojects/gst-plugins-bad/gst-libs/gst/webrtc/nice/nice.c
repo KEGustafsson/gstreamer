@@ -28,6 +28,7 @@
 #include <agent.h>
 
 #define HTTP_PROXY_PORT_DEFAULT 3128
+#define MAX_CLOSING_TIME_MICRO_SECONDS 2 * 1000 * 1000 /* limit closing procedure to 2s */
 
 /* XXX:
  *
@@ -1705,12 +1706,47 @@ gst_webrtc_nice_get_property (GObject * object, guint prop_id,
   }
 }
 
+#if HAVE_LIBNICE_AGENT_CLOSE_FORCED
+static void
+_agent_closed_cb (GObject * source_object, GAsyncResult * res, gpointer data)
+{
+  gboolean *agent_closed = data;
+
+  *agent_closed = TRUE;
+}
+
+static void
+_close_agent (GstWebRTCNice * ice)
+{
+  GMainContext *main_context = g_main_context_new ();
+  gboolean agent_closed = FALSE;
+  gint64 before_close_ts, now_ts;
+
+  g_main_context_push_thread_default (main_context);
+  before_close_ts = g_get_monotonic_time ();
+  now_ts = before_close_ts;
+  nice_agent_close_async (ice->priv->nice_agent, _agent_closed_cb,
+      &agent_closed);
+  while (agent_closed != TRUE
+      && (now_ts - before_close_ts) <= MAX_CLOSING_TIME_MICRO_SECONDS) {
+    g_main_context_iteration (main_context, TRUE);
+    now_ts = g_get_monotonic_time ();
+  }
+  g_main_context_pop_thread_default (main_context);
+  g_main_context_unref (main_context);
+}
+#endif
+
 static void
 gst_webrtc_nice_finalize (GObject * object)
 {
   GstWebRTCNice *ice = GST_WEBRTC_NICE (object);
 
   g_signal_handlers_disconnect_by_data (ice->priv->nice_agent, ice);
+
+#ifdef HAVE_LIBNICE_AGENT_CLOSE_FORCED
+  _close_agent (ice);
+#endif
 
   _stop_thread (ice);
 
@@ -1751,6 +1787,11 @@ gst_webrtc_nice_constructed (GObject * object)
 
   options |= NICE_AGENT_OPTION_ICE_TRICKLE;
   options |= NICE_AGENT_OPTION_REGULAR_NOMINATION;
+
+/* https://gitlab.freedesktop.org/libnice/libnice/-/merge_requests/283 */
+#ifdef HAVE_LIBNICE_AGENT_CLOSE_FORCED
+  options |= NICE_AGENT_OPTION_CLOSE_FORCED;
+#endif
 
 /*  https://gitlab.freedesktop.org/libnice/libnice/-/merge_requests/257 */
 #ifdef HAVE_LIBNICE_CONSENT_FIX
