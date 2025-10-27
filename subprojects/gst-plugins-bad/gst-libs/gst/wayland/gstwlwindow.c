@@ -82,6 +82,8 @@ typedef struct _GstWlWindowPrivate
    * visible and certain steps should be skipped */
   gboolean is_area_surface_mapped;
 
+  gboolean finalizing;
+
   GMutex window_lock;
   GstWlBuffer *next_buffer;
   GstVideoInfo *next_video_info;
@@ -216,6 +218,7 @@ gst_wl_window_init (GstWlWindow * self)
   priv->configured = TRUE;
   g_cond_init (&priv->configure_cond);
   g_mutex_init (&priv->configure_mutex);
+  priv->finalizing = FALSE;
   g_mutex_init (&priv->window_lock);
 }
 
@@ -226,6 +229,10 @@ gst_wl_window_finalize (GObject * gobject)
   GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
 
   gst_wl_display_callback_destroy (priv->display, &priv->frame_callback);
+  g_mutex_lock (&priv->window_lock);
+  if (priv->commit_callback)
+    priv->finalizing = TRUE;
+  g_mutex_unlock (&priv->window_lock);
   gst_wl_display_callback_destroy (priv->display, &priv->commit_callback);
   gst_wl_display_object_destroy (priv->display,
       (gpointer *) & priv->xdg_toplevel, (GDestroyNotify) xdg_toplevel_destroy);
@@ -234,6 +241,11 @@ gst_wl_window_finalize (GObject * gobject)
 
   if (priv->staged_buffer)
     gst_wl_buffer_unref_buffer (priv->staged_buffer);
+
+  if (priv->next_buffer && priv->finalizing) {
+    gst_wl_buffer_unref_buffer (priv->next_buffer);
+    priv->next_buffer = NULL;
+  }
 
   g_cond_clear (&priv->configure_cond);
   g_mutex_clear (&priv->configure_mutex);
@@ -733,13 +745,14 @@ commit_callback (void *data, struct wl_callback *callback, uint32_t serial)
 {
   GstWlWindow *self = data;
   GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
-  GstWlBuffer *next_buffer;
+  GstWlBuffer *next_buffer = NULL;
 
   wl_callback_destroy (callback);
   priv->commit_callback = NULL;
 
   g_mutex_lock (&priv->window_lock);
-  next_buffer = priv->next_buffer;
+  if (!priv->finalizing)
+    next_buffer = priv->next_buffer;
   g_mutex_unlock (&priv->window_lock);
 
   gst_wl_window_commit_buffer (self, next_buffer);
