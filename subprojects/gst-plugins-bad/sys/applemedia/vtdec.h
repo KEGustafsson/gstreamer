@@ -72,6 +72,8 @@ struct _GstVtdec
 #endif
 
   gboolean require_hardware;
+  gint decoding_errors;
+  GstVideoFormat format;
 };
 
 struct _GstVtdecClass

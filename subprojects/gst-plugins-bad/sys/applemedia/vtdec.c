@@ -233,6 +233,7 @@ gst_vtdec_start (GstVideoDecoder * decoder)
   vtdec->is_draining = FALSE;
   vtdec->downstream_ret = GST_FLOW_OK;
   vtdec->reorder_queue = gst_vec_deque_new (0);
+  vtdec->decoding_errors = 0;
 
   /* Create the output task, but pause it immediately */
   vtdec->pause_task = TRUE;
@@ -413,6 +414,18 @@ gst_vtdec_pause_output_loop (GstVtdec * vtdec)
 }
 
 static void
+gst_vtdec_reset (GstVtdec * vtdec)
+{
+  GST_DEBUG_OBJECT (vtdec, "Resetting VideoToolbox decoder...");
+
+  if (vtdec->session)
+    gst_vtdec_invalidate_session (vtdec);
+  gst_vtdec_create_session (vtdec, vtdec->format, vtdec->require_hardware);
+  vtdec->decoding_errors = 0;
+}
+
+
+static void
 setup_texture_cache (GstVtdec * vtdec, GstVideoFormat format)
 {
   GstVideoCodecState *output_state;
@@ -472,7 +485,7 @@ gst_vtdec_negotiate (GstVideoDecoder * decoder)
   GstVideoCodecState *output_state = NULL;
   GstCaps *peercaps = NULL, *caps = NULL, *templcaps = NULL, *prevcaps = NULL;
   GstVideoFormat format = GST_VIDEO_FORMAT_UNKNOWN;
-  GstVtdec *vtdec;
+  GstVtdec *vtdec = NULL;
   OSStatus err = noErr;
   GstCapsFeatures *features = NULL;
   gboolean output_textures = FALSE;
@@ -543,6 +556,8 @@ gst_vtdec_negotiate (GstVideoDecoder * decoder)
         /* If all fails, just use NV12 */
         format = GST_VIDEO_FORMAT_NV12;
     }
+    /* store format for decoder reset */
+    vtdec->format = format;
   }
 
   features = gst_caps_get_features (caps, 0);
@@ -836,6 +851,10 @@ gst_vtdec_handle_frame (GstVideoDecoder * decoder, GstVideoCodecFrame * frame)
   int decode_frame_number = frame->decode_frame_number;
   GstTaskState task_state;
   gboolean is_flushing;
+  gint max_errors = gst_video_decoder_get_max_errors (decoder);
+  if (max_errors !=  GST_VIDEO_DECODER_MAX_ERRORS && vtdec->decoding_errors > max_errors) {
+    gst_vtdec_reset (vtdec);
+  }
 
   if (vtdec->format_description == NULL) {
     ret = GST_FLOW_NOT_NEGOTIATED;
@@ -1232,8 +1251,9 @@ gst_vtdec_session_output_callback (void *decompression_output_ref_con,
         /* BadDataErr also shouldn't cause an error to be displayed immediately.
          * Set the error flag so the output loop will log a warning
          * and only error out if this happens too many times. */
-        GST_DEBUG_OBJECT (vtdec, "BadDataErr when decoding frame %d",
-            frame->decode_frame_number);
+        vtdec->decoding_errors++;
+        GST_DEBUG_OBJECT (vtdec, "BadDataErr when decoding frame %d, errors %d",
+            frame->decode_frame_number, vtdec->decoding_errors);
         frame->flags |= VTDEC_FRAME_FLAG_ERROR;
         break;
       default:
@@ -1242,6 +1262,8 @@ gst_vtdec_session_output_callback (void *decompression_output_ref_con,
         frame->flags |= VTDEC_FRAME_FLAG_ERROR;
         break;
     }
+  } else {
+    vtdec->decoding_errors = 0; // back on normale work
   }
 
   if (image_buffer) {
