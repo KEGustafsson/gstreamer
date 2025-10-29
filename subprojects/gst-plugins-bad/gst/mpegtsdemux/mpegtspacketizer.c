@@ -339,7 +339,8 @@ mpegts_packetizer_parse_adaptation_field_control (MpegTSPacketizer2 *
   guint8 length, afcflags;
   guint8 *data;
 
-  length = *packet->data++;
+  length = *packet->data;
+  packet->data++;
 
   /* an adaptation field with length 0 is valid and
    * can be used to insert a single stuffing byte */
@@ -389,7 +390,8 @@ mpegts_packetizer_parse_adaptation_field_control (MpegTSPacketizer2 *
   data = packet->data;
   packet->data += length;
 
-  afcflags = packet->afc_flags = *data++;
+  afcflags = packet->afc_flags = *data;
+  data++;
 
   GST_DEBUG ("flags: %s%s%s%s%s%s%s%s%s",
       afcflags & 0x80 ? "discontinuity " : "",
@@ -447,18 +449,22 @@ mpegts_packetizer_parse_adaptation_field_control (MpegTSPacketizer2 *
   }
 
   if (afcflags & MPEGTS_AFC_SPLICING_POINT_FLAG) {
-    GST_DEBUG ("splice_countdown: %u", *data++);
+    GST_DEBUG ("splice_countdown: %u", *data);
+    data++;
   }
 
   if (afcflags & MPEGTS_AFC_TRANSPORT_PRIVATE_DATA_FLAG) {
-    guint8 len = *data++;
+    guint8 len = *data;
+    data++;
     GST_MEMDUMP ("private data", data, len);
     data += len;
   }
 
   if (afcflags & MPEGTS_AFC_EXTENSION_FLAG) {
-    guint8 extlen = *data++;
-    guint8 flags = *data++;
+    guint8 extlen = *data;
+    data++;
+    guint8 flags = *data;
+    data++;
     GST_DEBUG ("extension size:%d flags : %s%s%s", extlen,
         flags & 0x80 ? "ltw " : "",
         flags & 0x40 ? "piecewise_rate " : "",
@@ -497,7 +503,8 @@ mpegts_packetizer_parse_packet (MpegTSPacketizer2 * packetizer,
   packet->pid = GST_READ_UINT16_BE (data) & 0x1FFF;
   data += 2;
 
-  packet->scram_afc_cc = tmp = *data++;
+  packet->scram_afc_cc = tmp = *data;
+  data++;
   /* transport_scrambling_control 2 */
   if (G_UNLIKELY (tmp & 0xc0))
     return PACKET_BAD;
@@ -1038,8 +1045,10 @@ mpegts_packetizer_push_section (MpegTSPacketizer2 * packetizer,
    *
    **/
 
-  if (packet->payload_unit_start_indicator)
-    pointer = *data++;
+  if (packet->payload_unit_start_indicator) {
+    pointer = *data;
+    data++;
+  }
 
   if (stream->continuity_counter == CONTINUITY_UNSET ||
       (stream->continuity_counter + 1) % 16 != packet_cc) {
@@ -1174,7 +1183,8 @@ section_start:
 
   /* Beginning of a new section, do as much pre-parsing as possible */
   /* table_id                        : 8  bit */
-  table_id = *data++;
+  table_id = *data;
+  data++;
 
   /* section_syntax_indicator        : 1  bit
    * other_fields (reserved)         : 3  bit
@@ -1203,11 +1213,14 @@ section_start:
       goto out;
     }
 
-    version_number = *data++ >> 1 & 0x1f;
+    version_number = *data >> 1 & 0x1f;
+    data++;
     /* section_number                : 8  bit */
-    section_number = *data++;
+    section_number = *data;
+    data++;
     /* last_section_number                : 8  bit */
-    last_section_number = *data++;
+    last_section_number = *data;
+    data++;
   } else {
     subtable_extension = 0;
     version_number = 0;
@@ -1519,7 +1532,8 @@ calculate_skew (MpegTSPacketizer2 * packetizer,
   if (G_UNLIKELY (pcr->window_filling)) {
     /* we are filling the window */
     GST_DEBUG ("filling %d, delta %" G_GINT64_FORMAT, pos, delta);
-    pcr->window[pos++] = delta;
+    pcr->window[pos] = delta;
+    pos++;
     /* calc the min delta we observed */
     if (G_UNLIKELY (pos == 1 || delta < pcr->window_min))
       pcr->window_min = delta;
@@ -1556,7 +1570,8 @@ calculate_skew (MpegTSPacketizer2 * packetizer,
     /* pick old value and store new value. We keep the previous value in order
      * to quickly check if the min of the window changed */
     old = pcr->window[pos];
-    pcr->window[pos++] = delta;
+    pcr->window[pos] = delta;
+    pos++;
 
     if (G_UNLIKELY (delta <= pcr->window_min)) {
       /* if the new value we inserted is smaller or equal to the current min,
