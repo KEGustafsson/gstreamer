@@ -85,7 +85,6 @@ struct _GstMpeghDec
   GstAudioChannelPosition positions[64];
 
   gint32 *decode_buffer;
-  gfloat *convert_buffer;
 
   GstAudioInfo info;
 };

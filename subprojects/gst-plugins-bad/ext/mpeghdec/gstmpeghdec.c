@@ -33,7 +33,6 @@
 #endif
 
 #include "gstmpeghdec.h"
-#include "sys/machine_type.h"
 
 #include <gst/pbutils/pbutils.h>
 #include <string.h>
@@ -70,7 +69,8 @@ static GstStaticPadTemplate sink_template = GST_STATIC_PAD_TEMPLATE ("sink",
     GST_PAD_SINK,
     GST_PAD_ALWAYS,
     GST_STATIC_CAPS ("audio/x-mpeg-h, "
-        "stream-format = (string) { mhm1, mha1 }, "
+        "stream-format = (string) { packetized_mhas, raw }, "
+        "stream-type = (string) single, "
         "profile = (string) baseline, "
         "level = (int) { 1, 2, 3, 4 }, " "rate = (int)48000")
     );
@@ -79,7 +79,7 @@ static GstStaticPadTemplate src_template = GST_STATIC_PAD_TEMPLATE ("src",
     GST_PAD_SRC,
     GST_PAD_ALWAYS,
     GST_STATIC_CAPS ("audio/x-raw, "
-        "format=(string) " GST_AUDIO_NE (F32) ", "
+        "format=(string) " GST_AUDIO_NE (S32) ", "
         "layout=(string) interleaved, "
         "channels = (int) [ 1, 24 ], " "rate = (int) 48000")
     );
@@ -129,6 +129,7 @@ static void
 gst_mpeghdec_set_property (GObject * object, guint prop_id,
     const GValue * value, GParamSpec * pspec)
 {
+  GST_AUDIO_DECODER_STREAM_LOCK (object);
   GstMpeghDec *self = GST_MPEGHDEC (object);
   MPEGH_DECODER_ERROR err;
   GST_DEBUG_OBJECT (self, "set_property: property_id = %d", prop_id);
@@ -215,12 +216,14 @@ gst_mpeghdec_set_property (GObject * object, guint prop_id,
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
   }
+  GST_AUDIO_DECODER_STREAM_UNLOCK (object);
 }
 
 static void
 gst_mpeghdec_get_property (GObject * object, guint prop_id, GValue * value,
     GParamSpec * pspec)
 {
+  GST_AUDIO_DECODER_STREAM_LOCK (object);
   GstMpeghDec *self = GST_MPEGHDEC (object);
   GST_DEBUG_OBJECT (self, "get_property: property_id = %d", prop_id);
   switch (prop_id) {
@@ -246,46 +249,48 @@ gst_mpeghdec_get_property (GObject * object, guint prop_id, GValue * value,
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
   }
+  GST_AUDIO_DECODER_STREAM_UNLOCK (object);
 }
 
 static gboolean
 gst_mpeghdec_start (GstAudioDecoder * dec)
 {
+  GST_AUDIO_DECODER_STREAM_LOCK (dec);
   GstMpeghDec *self = GST_MPEGHDEC (dec);
   GST_DEBUG_OBJECT (self, "start");
 
   self->sampleRate = 0;
   self->channels = 0;
-
+  GST_AUDIO_DECODER_STREAM_UNLOCK (dec);
   return TRUE;
 }
 
 static gboolean
 gst_mpeghdec_stop (GstAudioDecoder * dec)
 {
+  GST_AUDIO_DECODER_STREAM_LOCK (dec);
   GstMpeghDec *self = GST_MPEGHDEC (dec);
   GST_DEBUG_OBJECT (self, "stop");
 
   g_free (self->decode_buffer);
   self->decode_buffer = NULL;
 
-  g_free (self->convert_buffer);
-  self->convert_buffer = NULL;
-
   if (self->dec)
     mpeghdecoder_destroy (self->dec);
   self->dec = NULL;
-
+  GST_AUDIO_DECODER_STREAM_UNLOCK (dec);
   return TRUE;
 }
 
 static gboolean
 gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
 {
+  GST_AUDIO_DECODER_STREAM_LOCK (dec);
   GstMpeghDec *self = GST_MPEGHDEC (dec);
   GST_DEBUG_OBJECT (self, "set_format");
 
-  gboolean isMha = FALSE;
+  gboolean ret = TRUE;
+  gboolean isRaw = FALSE;
   GstStructure *s;
   MPEGH_DECODER_ERROR err;
 
@@ -298,10 +303,10 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
 
   s = gst_caps_get_structure (caps, 0);
   const gchar *streamFormat = gst_structure_get_string (s, "stream-format");
-  if (strcmp (streamFormat, "mha1") == 0) {
-    isMha = TRUE;
-  } else if (strcmp (streamFormat, "mhm1") == 0) {
-    isMha = FALSE;
+  if (strcmp (streamFormat, "raw") == 0) {
+    isRaw = TRUE;
+  } else if (strcmp (streamFormat, "packetized_mhas") == 0) {
+    isRaw = FALSE;
   } else {
     g_assert_not_reached ();
   }
@@ -311,10 +316,11 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
     GST_ERROR_OBJECT (self,
         "mpeghdecoder_init FAILED! Maybe unsupported target layout(%d)",
         self->targetLayout);
-    return FALSE;
+    ret = FALSE;
+    goto out;
   }
 
-  if (isMha) {
+  if (isRaw) {
     GstBuffer *codec_data = NULL;
     GstMapInfo map;
     guint8 *data;
@@ -322,31 +328,27 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
     gst_structure_get (s, "codec_data", GST_TYPE_BUFFER, &codec_data, NULL);
     if (!codec_data) {
       GST_ERROR_OBJECT (self, "MHA1 without codec_data not supported");
-      return FALSE;
+      ret = FALSE;
+      goto out;
     }
 
     gst_buffer_map (codec_data, &map, GST_MAP_READ);
     data = map.data;
     size = map.size;
-    if ((err =
-            mpeghdecoder_setMhaConfig (self->dec, data,
-                size)) != MPEGH_DEC_OK) {
+    err = mpeghdecoder_setMhaConfig (self->dec, data, size);
+    if (err != MPEGH_DEC_OK) {
       gst_buffer_unmap (codec_data, &map);
       gst_buffer_unref (codec_data);
       GST_ERROR_OBJECT (self, "Invalid codec_data: %d", err);
-      return FALSE;
+      ret = FALSE;
+      goto out;
     }
-
     gst_buffer_unmap (codec_data, &map);
     gst_buffer_unref (codec_data);
   }
 
   if (!self->decode_buffer) {
     self->decode_buffer = g_new (gint32, MAX_OUTBUF_SIZE);
-  }
-
-  if (!self->convert_buffer) {
-    self->convert_buffer = g_new (gfloat, MAX_OUTBUF_SIZE);
   }
 
   /* Configure default target reference level parameter. */
@@ -358,7 +360,8 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
   if (err != MPEGH_DEC_OK) {
     GST_ERROR_OBJECT (self,
         "Failed to set drc reference level %d with error: %d", loudness, err);
-    return FALSE;
+    ret = FALSE;
+    goto out;
   }
 
   /* Configure default drc target effect type parameter (only applied for xHE-AAC) */
@@ -368,7 +371,8 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
   if (err != MPEGH_DEC_OK) {
     GST_ERROR_OBJECT (self, "Failed to set drc effect type %d with error: %d",
         self->drcEffectType, err);
-    return FALSE;
+    ret = FALSE;
+    goto out;
   }
 
   /* Configure default drc attenuation factor */
@@ -381,7 +385,8 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
     GST_ERROR_OBJECT (self,
         "Failed to set drc attenuation factor %d with error: %d", attenuation,
         err);
-    return FALSE;
+    ret = FALSE;
+    goto out;
   }
 
   /* Configure default drc boost factor */
@@ -391,7 +396,8 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
   if (err != MPEGH_DEC_OK) {
     GST_ERROR_OBJECT (self, "Failed to set drc boost factor %d with error: %d",
         boost, err);
-    return FALSE;
+    ret = FALSE;
+    goto out;
   }
 
   /* Configure default album mode */
@@ -401,10 +407,13 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
   if (err != MPEGH_DEC_OK) {
     GST_ERROR_OBJECT (self, "Failed to set drc album mode %d with error: %d",
         albumMode, err);
-    return FALSE;
+    ret = FALSE;
+    goto out;
   }
 
-  return TRUE;
+out:
+  GST_AUDIO_DECODER_STREAM_UNLOCK (dec);
+  return ret;
 }
 
 static gboolean
@@ -673,6 +682,7 @@ gst_mpeghdec_map_channels (GstMpeghDec * self)
 static GstFlowReturn
 gst_mpeghdec_handle_frame (GstAudioDecoder * dec, GstBuffer * inbuf)
 {
+  GST_AUDIO_DECODER_STREAM_LOCK (dec);
   GstMpeghDec *self = GST_MPEGHDEC (dec);
   GST_DEBUG_OBJECT (self, "handle_frame");
   GstFlowReturn ret = GST_FLOW_OK;
@@ -682,7 +692,6 @@ gst_mpeghdec_handle_frame (GstAudioDecoder * dec, GstBuffer * inbuf)
   MPEGH_DECODER_OUTPUT_INFO outInfo;
 
   if (inbuf) {
-    gst_buffer_ref (inbuf);
     gst_buffer_map (inbuf, &imap, GST_MAP_READ);
 
     /* feed decoder with data */
@@ -710,7 +719,6 @@ gst_mpeghdec_handle_frame (GstAudioDecoder * dec, GstBuffer * inbuf)
   }
 
   while (err == MPEGH_DEC_OK) {
-    int outNumSamples;
     int outNumSamplesCh;
     int outNumchannels;
     int outSampleRate;
@@ -724,7 +732,6 @@ gst_mpeghdec_handle_frame (GstAudioDecoder * dec, GstBuffer * inbuf)
       outNumSamplesCh = outInfo.numSamplesPerChannel;
       outSampleRate = outInfo.sampleRate;
       outNumchannels = outInfo.numChannels;
-      outNumSamples = outNumSamplesCh * outNumchannels;
       if (err == MPEGH_DEC_FEED_DATA) {
         continue;
       }
@@ -741,7 +748,7 @@ gst_mpeghdec_handle_frame (GstAudioDecoder * dec, GstBuffer * inbuf)
         goto out;
       }
 
-      gst_audio_info_set_format (&self->info, GST_AUDIO_FORMAT_F32,
+      gst_audio_info_set_format (&self->info, GST_AUDIO_FORMAT_S32,
           self->sampleRate, self->channels, self->positions);
       if (!gst_audio_decoder_set_output_format (dec, &self->info)) {
         GST_ERROR_OBJECT (self, "Failed to set output format");
@@ -753,14 +760,10 @@ gst_mpeghdec_handle_frame (GstAudioDecoder * dec, GstBuffer * inbuf)
     outbuf =
         gst_audio_decoder_allocate_output_buffer (dec,
         outNumSamplesCh * GST_AUDIO_INFO_BPF (&self->info));
-    gfloat floatNorm = 1.0f / (double) SAMPLE_MAX;
-    for (guint i = 0; i < outNumSamples; i++) {
-      self->convert_buffer[i] = (gfloat) self->decode_buffer[i] * floatNorm;
-    }
 
     GST_DEBUG_OBJECT (self, "gst_buffer_get_size = %lu",
         gst_buffer_get_size (outbuf));
-    gst_buffer_fill (outbuf, 0, self->convert_buffer,
+    gst_buffer_fill (outbuf, 0, self->decode_buffer,
         gst_buffer_get_size (outbuf));
     GST_DEBUG_OBJECT (self, "output buffer = %" GST_PTR_FORMAT,
         (void *) outbuf);
@@ -771,14 +774,15 @@ gst_mpeghdec_handle_frame (GstAudioDecoder * dec, GstBuffer * inbuf)
 out:
   if (inbuf) {
     gst_buffer_unmap (inbuf, &imap);
-    gst_buffer_unref (inbuf);
   }
+  GST_AUDIO_DECODER_STREAM_UNLOCK (dec);
   return ret;
 }
 
 static void
 gst_mpeghdec_flush (GstAudioDecoder * dec, gboolean hard)
 {
+  GST_AUDIO_DECODER_STREAM_LOCK (dec);
   GstMpeghDec *self = GST_MPEGHDEC (dec);
   GST_DEBUG_OBJECT (self, "flush");
   if (self->dec) {
@@ -788,6 +792,7 @@ gst_mpeghdec_flush (GstAudioDecoder * dec, gboolean hard)
       GST_ERROR_OBJECT (self, "flushing error: %d", err);
     }
   }
+  GST_AUDIO_DECODER_STREAM_UNLOCK (dec);
 }
 
 static void
@@ -878,5 +883,5 @@ plugin_init (GstPlugin * plugin)
 }
 
 GST_PLUGIN_DEFINE (GST_VERSION_MAJOR, GST_VERSION_MINOR, mpeghdec,
-    "MPEG-H Decoder", plugin_init, VERSION, "Proprietary", "Fraunhofer",
+    "MPEG-H Decoder", plugin_init, VERSION, "LGPL", "Fraunhofer",
     "http://www.iis.fraunhofer.de/")

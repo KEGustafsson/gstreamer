@@ -1,3 +1,8 @@
 [wrap-git]
 url = https://github.com/Fraunhofer-IIS/mpeghdec.git
-revision = r2.0.1
+revision = r3.0.2
+method = cmake
+diff_files = mpeghdec/0001-Add-PIC-flag.patch
+
+[provide]
+mpeghdec = mpeghdec_dep
