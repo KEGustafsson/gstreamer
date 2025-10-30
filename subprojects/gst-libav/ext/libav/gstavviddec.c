@@ -792,18 +792,31 @@ typedef struct
   AVBufferRef *avbuffer;
 } GstFFMpegVidDecVideoFrame;
 
+typedef struct
+{
+  guint refcount;
+} GstFFMpegVidDecCodecFrameData;
+
 static GstFFMpegVidDecVideoFrame *
 gst_ffmpegviddec_video_frame_new (GstFFMpegVidDec * ffmpegdec,
     GstVideoCodecFrame * frame)
 {
   GstFFMpegVidDecVideoFrame *dframe;
+  GstFFMpegVidDecCodecFrameData *data;
 
   dframe = g_new0 (GstFFMpegVidDecVideoFrame, 1);
   dframe->ffmpegdec = ffmpegdec;
   dframe->frame = frame;
 
-  GST_DEBUG_OBJECT (ffmpegdec, "new video frame %p for sfn # %d", dframe,
-      frame->system_frame_number);
+  data = gst_video_codec_frame_get_user_data (frame);
+  if (data == NULL) {
+    data = g_new0 (GstFFMpegVidDecCodecFrameData, 1);
+    gst_video_codec_frame_set_user_data (frame, data, g_free);
+  }
+  data->refcount++;
+
+  GST_DEBUG_OBJECT (ffmpegdec, "new video frame %p for sfn # %d ref %u",
+      dframe, frame->system_frame_number, data->refcount);
 
   return dframe;
 }
@@ -812,18 +825,29 @@ static void
 gst_ffmpegviddec_video_frame_free (GstFFMpegVidDec * ffmpegdec,
     GstFFMpegVidDecVideoFrame * frame)
 {
-  GST_DEBUG_OBJECT (ffmpegdec, "free video frame %p for sfn # %d", frame,
-      frame->frame->system_frame_number);
+  GstFFMpegVidDecCodecFrameData *data;
+
+  data = gst_video_codec_frame_get_user_data (frame->frame);
+
+  GST_DEBUG_OBJECT (ffmpegdec, "free video frame %p for sfn # %d ref %u",
+      frame, frame->frame->system_frame_number, data->refcount);
 
   if (frame->mapped)
     gst_video_frame_unmap (&frame->vframe);
-  GST_VIDEO_CODEC_FRAME_FLAG_UNSET (frame->frame,
-      GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
-  gst_video_decoder_release_frame (GST_VIDEO_DECODER (ffmpegdec), frame->frame);
+
+  data->refcount--;
+  if (data->refcount == 0) {
+    GST_VIDEO_CODEC_FRAME_FLAG_UNSET (frame->frame,
+        GST_FFMPEG_VIDEO_CODEC_FRAME_FLAG_ALLOCATED);
+    gst_video_decoder_release_frame (GST_VIDEO_DECODER (ffmpegdec),
+        frame->frame);
+  }
+
   gst_buffer_replace (&frame->buffer, NULL);
   if (frame->avbuffer) {
     av_buffer_unref (&frame->avbuffer);
   }
+
   g_free (frame);
 }
 
@@ -1973,6 +1997,9 @@ gst_ffmpegviddec_video_frame (GstFFMpegVidDec * ffmpegdec,
   g_assert (out_dframe);
   output_frame = gst_video_codec_frame_ref (out_dframe->frame);
 #endif
+
+  GST_LOG_OBJECT (ffmpegdec, "Got frame from ffmpeg, sfn # %"
+      G_GUINT32_FORMAT, output_frame->system_frame_number);
 
   /* also give back a buffer allocated by the frame, if any */
   if (out_dframe) {
