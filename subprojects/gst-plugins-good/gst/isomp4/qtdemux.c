@@ -19427,14 +19427,14 @@ qtdemux_audio_caps (GstQTDemux * qtdemux, QtDemuxStream * stream,
     case FOURCC_mha1:
     case FOURCC_mhm1:
     {
-      caps = gst_caps_new_empty_simple ("audio/x-mpeg-h");
+      caps = gst_caps_new_simple ("audio/x-mpeg-h",
+          "stream-type", G_TYPE_STRING, "single", NULL);
       if (fourcc == FOURCC_mha1) {
-        gst_caps_set_simple (caps, "stream-format", G_TYPE_STRING, "mha1",
+        gst_caps_set_simple (caps, "stream-format", G_TYPE_STRING, "raw",
             NULL);
       } else {
-        gst_caps_set_simple (caps, "stream-format", G_TYPE_STRING, "mhm1",
+        gst_caps_set_simple (caps, "stream-format", G_TYPE_STRING, "packetized_mhas",
             NULL);
-        gst_caps_set_simple (caps, "framed", G_TYPE_BOOLEAN, TRUE, NULL);
       }
       _codec ("MPEG-H 3D audio");
       break;
