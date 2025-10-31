@@ -45,6 +45,7 @@ enum
   PROP_0,
   PROP_CONFIG_INTERVAL,
   PROP_UPDATE_TIMECODE,
+  PROP_FORCE_EXTRA,
 };
 
 enum
@@ -150,6 +151,12 @@ gst_h264_parse_class_init (GstH264ParseClass * klass)
           -1, 3600, DEFAULT_CONFIG_INTERVAL,
           G_PARAM_READWRITE | G_PARAM_CONSTRUCT | G_PARAM_STATIC_STRINGS));
 
+  g_object_class_install_property (gobject_class, PROP_FORCE_EXTRA,
+      g_param_spec_boolean ("force-extra",
+          "FORCE-EXTRA",
+          "Force insert extra SPS and PPS even if SPS and PPS is in frame",
+          FALSE, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
+
   /**
    * GstH264Parse:update-timecode:
    *
@@ -205,6 +212,7 @@ gst_h264_parse_init (GstH264Parse * h264parse)
   h264parse->aud_needed = TRUE;
   h264parse->aud_insert = TRUE;
   h264parse->update_timecode = DEFAULT_UPDATE_TIMECODE;
+  h264parse->force_extra = FALSE;
 }
 
 static void
@@ -3048,7 +3056,8 @@ gst_h264_parse_handle_sps_pps_nals (GstH264Parse * h264parse,
   gint i;
   gboolean send_done = FALSE;
 
-  if (h264parse->have_sps_in_frame && h264parse->have_pps_in_frame) {
+  if (h264parse->have_sps_in_frame && h264parse->have_pps_in_frame
+      && !h264parse->force_extra) {
     GST_DEBUG_OBJECT (h264parse, "SPS/PPS exist in frame, will not insert");
     return TRUE;
   }
@@ -4083,6 +4092,9 @@ gst_h264_parse_set_property (GObject * object, guint prop_id,
     case PROP_UPDATE_TIMECODE:
       parse->update_timecode = g_value_get_boolean (value);
       break;
+    case PROP_FORCE_EXTRA:
+      parse->force_extra = g_value_get_boolean (value);
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -4103,6 +4115,9 @@ gst_h264_parse_get_property (GObject * object, guint prop_id,
       break;
     case PROP_UPDATE_TIMECODE:
       g_value_set_boolean (value, parse->update_timecode);
+      break;
+    case PROP_FORCE_EXTRA:
+      g_value_set_boolean (value, parse->force_extra);
       break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);

@@ -120,6 +120,7 @@ struct _GstH265Parse
 
   /* props */
   gint interval;
+  gboolean force_extra;
 
   GstClockTime pending_key_unit_ts;
   GstEvent *force_key_unit_event;
