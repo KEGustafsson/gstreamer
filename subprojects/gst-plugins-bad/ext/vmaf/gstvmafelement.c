@@ -60,6 +60,7 @@
 
 #include <stdio.h>
 #include <libvmaf.h>
+#include <locale.h>
 #include "gstvmafelements.h"
 #include "gstvmafconvert.h"
 #include "gstvmafenums.h"
@@ -320,6 +321,12 @@ gst_vmaf_models_create (GstVmaf * self, GstVmafThreadHelper * thread_data)
   model_cfg.name = "vmaf";
   model_cfg.flags = flags;
 
+  char *old_locale = setlocale (LC_NUMERIC, NULL);
+  if (old_locale) {
+    old_locale = strdup (old_locale);
+  }
+  setlocale (LC_NUMERIC, "C");
+
   if (self->vmaf_config_conf_int) {
     err = gst_init_vmaf_model_collection (self, thread_data, &model_cfg);
     if (err) {
@@ -333,6 +340,8 @@ gst_vmaf_models_create (GstVmaf * self, GstVmafThreadHelper * thread_data)
       goto free_data;
     }
   }
+  setlocale (LC_NUMERIC, old_locale);
+  free (old_locale);
 
   if (self->vmaf_config_psnr) {
     vmaf_feature_dictionary_set (&d, "enable_chroma", "false");
