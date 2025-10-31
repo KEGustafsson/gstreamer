@@ -69,7 +69,8 @@ static GstStaticPadTemplate sink_template = GST_STATIC_PAD_TEMPLATE ("sink",
     GST_PAD_SINK,
     GST_PAD_ALWAYS,
     GST_STATIC_CAPS ("audio/x-mpeg-h, "
-        "stream-format = (string) { packetized_mhas, raw }, "
+        "stream-format = (string) { mhas, raw }, "
+        "framed = (boolean) true, "
         "stream-type = (string) single, "
         "profile = (string) baseline, "
         "level = (int) { 1, 2, 3, 4 }, " "rate = (int)48000")
@@ -305,7 +306,7 @@ gst_mpeghdec_set_format (GstAudioDecoder * dec, GstCaps * caps)
   const gchar *streamFormat = gst_structure_get_string (s, "stream-format");
   if (strcmp (streamFormat, "raw") == 0) {
     isRaw = TRUE;
-  } else if (strcmp (streamFormat, "packetized_mhas") == 0) {
+  } else if (strcmp (streamFormat, "mhas") == 0) {
     isRaw = FALSE;
   } else {
     g_assert_not_reached ();
