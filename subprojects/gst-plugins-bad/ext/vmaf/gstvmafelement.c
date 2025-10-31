@@ -822,7 +822,8 @@ vmaf_stream_thread_stop (GstTask * thread)
 
 static gboolean
 gst_vmaf_read_and_queue_frames (GstVmaf * self, GstVideoFrame * ref,
-    GstVideoFrame * dist, GstBuffer * outbuf, GstVmafThreadHelper * thread_data)
+    GstVideoFrame * dist, GstBuffer * outbuf, GstVmafThreadHelper * thread_data,
+    GstVideoAggregator * vagg)
 {
   gboolean result;
   GstMapInfo ref_info;
@@ -855,7 +856,17 @@ gst_vmaf_read_and_queue_frames (GstVmaf * self, GstVideoFrame * ref,
 
   g_mutex_lock (&thread_data->check_thread_failure);
   if (!thread_data->thread_failure) {
-    gst_buffer_copy_into (outbuf, ref->buffer, GST_BUFFER_COPY_ALL, 0, -1);
+    if (ref) {
+      GstVideoFrame out_frame, *outframe;
+      if (!gst_video_frame_map (&out_frame, &vagg->info, outbuf, GST_MAP_WRITE)) {
+        GST_WARNING_OBJECT (vagg, "Could not map output buffer");
+        return GST_FLOW_ERROR;
+      }
+
+      outframe = &out_frame;
+      gst_video_frame_copy (outframe, ref);
+      gst_video_frame_unmap (&out_frame);
+    }
     result = TRUE;
   } else {
     vmaf_stream_thread_stop (thread_data->vmaf_thread);
@@ -909,7 +920,7 @@ gst_vmaf_aggregate_frames (GstVideoAggregator * vagg, GstBuffer * outbuf)
 
         successful &=
             gst_vmaf_read_and_queue_frames (self, ref_frame, cmp_frame,
-            outbuf, thread_data);
+            outbuf, thread_data, vagg);
       }
     }
 
