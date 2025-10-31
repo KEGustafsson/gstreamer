@@ -92,6 +92,7 @@ struct _GstVmaf
   gint number_of_input_streams;
   gboolean finish_threads;
   GMutex finish_mutex;
+  gboolean signal_scores;
 };
 
 struct _GstVmafClass

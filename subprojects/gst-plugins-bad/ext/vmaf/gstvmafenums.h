@@ -60,6 +60,7 @@ typedef enum _GstVmafPropertyTypes
   PROP_FRAME_MESSAGING,
   PROP_VMAF_LOG_FORMAT,
   PROP_VMAF_LOG_FILENAME,
+  PROP_SIGNAL_SCORES,
 } GstVmafPropertyTypes;
 
 typedef enum _GstVmafMessageBusScoreTypes
@@ -75,6 +76,14 @@ typedef enum _GstVmafLogFormats
   OUTPUT_FORMAT_XML = 2,
   OUTPUT_FORMAT_JSON = 3,
 } GstVmafLogFormats;
+
+/* Score signals and args */
+enum
+{
+  SIGNAL_SCORE,
+  /* FILL ME */
+  LAST_SIGNAL
+};
 
 
 G_END_DECLS

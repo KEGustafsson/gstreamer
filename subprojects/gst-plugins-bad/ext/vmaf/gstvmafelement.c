@@ -88,6 +88,8 @@ GST_DEBUG_CATEGORY_STATIC (gst_vmaf_debug);
 #define GST_TYPE_VMAF_POOL_METHOD  (gst_vmaf_pool_method_get_type ())
 #define GST_TYPE_VMAF_LOG_FORMATS  (gst_vmaf_log_format_get_type ())
 
+static guint gst_vmaf_signals[LAST_SIGNAL] = { 0 };
+
 static GstStaticPadTemplate src_factory = GST_STATIC_PAD_TEMPLATE ("src",
     GST_PAD_SRC,
     GST_PAD_ALWAYS,
@@ -521,7 +523,8 @@ gst_vmaf_post_frame_score (GstVmafThreadHelper * thread_data, gint frame_index)
   GstMessage *vmaf_message = gst_message_new_element (GST_OBJECT (self),
       vmaf_message_structure);
 
-  if (self->vmaf_config_frame_messaging && frame_index > 0 && mod_frame) {
+  if ((self->vmaf_config_frame_messaging || self->signal_scores)
+      && frame_index > 0 && mod_frame) {
     err =
         vmaf_score_at_index (thread_data->vmaf_ctx, thread_data->vmaf_model,
         &vmaf_score, scored_frame);
@@ -535,6 +538,13 @@ gst_vmaf_post_frame_score (GstVmafThreadHelper * thread_data, gint frame_index)
     GST_DEBUG_OBJECT (self,
         "posting frame vmaf score. score:%f stream:%d frame:%d",
         vmaf_score, thread_data->stream_index, scored_frame);
+
+    if (self->signal_scores) {
+      g_signal_emit (self, gst_vmaf_signals[SIGNAL_SCORE], 0, vmaf_score);
+    }
+    if (!self->vmaf_config_frame_messaging)
+      return EXIT_SUCCESS;
+
 
     gst_structure_set (vmaf_message_structure,
         "score", G_TYPE_DOUBLE, vmaf_score,
@@ -977,6 +987,9 @@ _set_property (GObject * object, guint prop_id, const GValue * value,
       g_free (self->vmaf_config_log_filename);
       self->vmaf_config_log_filename = g_value_dup_string (value);
       break;
+    case PROP_SIGNAL_SCORES:
+      self->signal_scores = g_value_get_boolean (value);
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -1037,6 +1050,9 @@ _get_property (GObject * object, guint prop_id, GValue * value,
     case PROP_VMAF_LOG_FILENAME:
       g_value_set_string (value, self->vmaf_config_log_filename);
       break;
+    case PROP_SIGNAL_SCORES:
+      g_value_set_boolean (value, self->signal_scores);
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -1065,6 +1081,7 @@ gst_vmaf_init (GstVmaf * self)
   self->vmaf_config_frame_messaging = DEFAULT_FRAME_MESSAGING;
   self->vmaf_config_log_filename = DEFAULT_VMAF_LOG_FILENAME;
   self->vmaf_config_log_format = DEFAULT_VMAF_LOG_FORMAT;
+  self->signal_scores = FALSE;
 
   g_mutex_init (&self->finish_mutex);
 }
@@ -1324,9 +1341,30 @@ gst_vmaf_class_init (GstVmafClass * klass)
           GST_TYPE_VMAF_LOG_FORMATS, DEFAULT_VMAF_LOG_FORMAT,
           (GParamFlags) (G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS)));
 
+  /**
+   * GstVmaf:signal-scores
+   *
+   * If set to %TRUE, the element will emit a score signal after calculating a frame score.
+   */
+  g_object_class_install_property (gobject_class, PROP_SIGNAL_SCORES,
+      g_param_spec_boolean ("signal-scores",
+          "Signal scores", "Send a signal after calculating a frame score",
+          FALSE, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
+
   gst_element_class_set_static_metadata (gstelement_class, "vmaf",
       "Filter/Analyzer/Video",
       "Provides Video Multi-Method Assessment Fusion metric",
       "Casey Bateman <casey.bateman@hudl.com>");
   GST_DEBUG_CATEGORY_INIT (gst_vmaf_debug, "vmaf", 0, "vmaf");
+
+  /**
+   * GstVmaf::score:
+   * @vmaf: the vmaf instance
+   * @score: the double score value
+   *
+   * This signal gets emitted after calculating a frame score.
+   */
+  gst_vmaf_signals[SIGNAL_SCORE] =
+      g_signal_new ("score", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+      0, NULL, NULL, NULL, G_TYPE_NONE, 1, G_TYPE_DOUBLE);
 }
