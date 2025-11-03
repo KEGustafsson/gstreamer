@@ -74,6 +74,10 @@ typedef struct _GstWlWindowPrivate
   /* video width scaled according to par */
   gint scaled_width;
 
+  /* the crop rectangle coming from the meta */
+  GstVideoRectangle pending_crop;
+  GstVideoRectangle crop;
+
   enum wl_output_transform buffer_transform;
 
   gboolean force_aspect_ratio;
@@ -433,6 +437,9 @@ gst_wl_window_new_toplevel_full (GstWlDisplay * display,
     gst_wl_window_set_render_rectangle (self, 0, 0, priv->default_width,
         priv->default_height);
 
+    GST_INFO_OBJECT (self, "Configured default rectangle to %ix%i",
+        priv->default_width, priv->default_height);
+
     wl_surface_commit (priv->area_surface);
     wl_display_flush (gst_wl_display_get_display (display));
 
@@ -560,11 +567,15 @@ gst_wl_window_resize_video_surface (GstWlWindow * self)
 {
   GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
   GstVideoRectangle src = { 0, };
+  GstVideoRectangle wp_src = { 0, };
   GstVideoRectangle dst = { 0, };
   GstVideoRectangle res;
-  int wp_src_width;
-  int wp_src_height;
 
+  /* viewport coordinates will be based on the trasnformed surface */
+  wl_surface_set_buffer_transform (priv->video_surface_wrapper,
+      priv->buffer_transform);
+
+  /* adjust the width/height base on the rotation */
   switch (priv->buffer_transform) {
     case WL_OUTPUT_TRANSFORM_NORMAL:
     case WL_OUTPUT_TRANSFORM_180:
@@ -572,8 +583,8 @@ gst_wl_window_resize_video_surface (GstWlWindow * self)
     case WL_OUTPUT_TRANSFORM_FLIPPED_180:
       src.w = priv->scaled_width;
       src.h = priv->video_height;
-      wp_src_width = priv->video_width;
-      wp_src_height = priv->video_height;
+      wp_src.w = priv->crop.w;
+      wp_src.h = priv->crop.h;
       break;
     case WL_OUTPUT_TRANSFORM_90:
     case WL_OUTPUT_TRANSFORM_270:
@@ -581,8 +592,36 @@ gst_wl_window_resize_video_surface (GstWlWindow * self)
     case WL_OUTPUT_TRANSFORM_FLIPPED_270:
       src.w = priv->video_height;
       src.h = priv->scaled_width;
-      wp_src_width = priv->video_height;
-      wp_src_height = priv->video_width;
+      wp_src.w = priv->crop.h;
+      wp_src.h = priv->crop.w;
+      break;
+    default:
+      g_assert_not_reached ();
+  }
+
+  /* apply the x/y crop based on the transformation */
+  switch (priv->buffer_transform) {
+    case WL_OUTPUT_TRANSFORM_NORMAL:
+      wp_src.x = priv->crop.x;
+      wp_src.y = priv->crop.y;
+      break;
+    case WL_OUTPUT_TRANSFORM_180:
+      wp_src.x = 0;
+      wp_src.y = priv->crop.y;
+      break;
+    case WL_OUTPUT_TRANSFORM_FLIPPED:
+      wp_src.x = 0;
+      wp_src.w = priv->crop.x;
+      wp_src.y = priv->crop.y;
+      break;
+    case WL_OUTPUT_TRANSFORM_FLIPPED_180:
+      break;
+    case WL_OUTPUT_TRANSFORM_90:
+      break;
+    case WL_OUTPUT_TRANSFORM_270:
+    case WL_OUTPUT_TRANSFORM_FLIPPED_90:
+      break;
+    case WL_OUTPUT_TRANSFORM_FLIPPED_270:
       break;
     default:
       g_assert_not_reached ();
@@ -597,9 +636,9 @@ gst_wl_window_resize_video_surface (GstWlWindow * self)
       res = dst;
     else
       gst_video_center_rect (&src, &dst, &res, TRUE);
-    wp_viewport_set_source (priv->video_viewport, wl_fixed_from_int (0),
-        wl_fixed_from_int (0), wl_fixed_from_int (wp_src_width),
-        wl_fixed_from_int (wp_src_height));
+    wp_viewport_set_source (priv->video_viewport, wl_fixed_from_int (wp_src.x),
+        wl_fixed_from_int (wp_src.y), wl_fixed_from_int (wp_src.w),
+        wl_fixed_from_int (wp_src.h));
 
     /* The protocol does not allow for a size set to 0 */
     res.w = MAX (res.w, 1);
@@ -611,8 +650,6 @@ gst_wl_window_resize_video_surface (GstWlWindow * self)
   }
 
   wl_subsurface_set_position (priv->video_subsurface, res.x, res.y);
-  wl_surface_set_buffer_transform (priv->video_surface_wrapper,
-      priv->buffer_transform);
 
   priv->video_rectangle = res;
 }
@@ -668,6 +705,20 @@ static const struct wl_callback_listener frame_callback_listener = {
   frame_redraw_callback
 };
 
+static gboolean
+gst_wl_window_crop_rectangle_changed (GstWlWindow * self)
+{
+  GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
+
+  if (priv->crop.x == priv->pending_crop.x
+      && priv->crop.y == priv->pending_crop.y
+      && priv->crop.w == priv->pending_crop.w
+      && priv->crop.h == priv->pending_crop.h)
+    return FALSE;
+
+  return TRUE;
+}
+
 static void
 gst_wl_window_commit_buffer (GstWlWindow * self, GstWlBuffer * buffer)
 {
@@ -676,8 +727,30 @@ gst_wl_window_commit_buffer (GstWlWindow * self, GstWlBuffer * buffer)
   GstVideoMasteringDisplayInfo *minfo = priv->next_minfo;
   GstVideoContentLightLevel *linfo = priv->next_linfo;
   struct wl_callback *callback;
+  gboolean needs_layout_update = FALSE;
 
   if (G_UNLIKELY (info)) {
+    priv->scaled_width =
+        gst_util_uint64_scale_int_round (info->width, info->par_n, info->par_d);
+    priv->video_width = info->width;
+    priv->video_height = info->height;
+
+    /* we don't have video_width/height saved initially, so if we didn't have a
+     * crop meta the width/height needs to be fixed from its reset value of 0 */
+    if (priv->pending_crop.w == 0)
+      priv->pending_crop.w = priv->video_width;
+    if (priv->pending_crop.h == 0)
+      priv->pending_crop.h = priv->video_height;
+
+    needs_layout_update = TRUE;
+  }
+
+  if (gst_wl_window_crop_rectangle_changed (self)) {
+    priv->crop = priv->pending_crop;
+    needs_layout_update = TRUE;
+  }
+
+  if (G_UNLIKELY (needs_layout_update)) {
     priv->scaled_width =
         gst_util_uint64_scale_int_round (info->width, info->par_n, info->par_d);
     priv->video_width = info->width;
@@ -715,7 +788,7 @@ gst_wl_window_commit_buffer (GstWlWindow * self, GstWlBuffer * buffer)
     priv->clear_window = FALSE;
   }
 
-  if (G_UNLIKELY (info)) {
+  if (G_UNLIKELY (needs_layout_update)) {
     /* commit also the parent (area_surface) in order to change
      * the position of the video_subsurface */
     wl_surface_commit (priv->area_surface_wrapper);
@@ -1306,4 +1379,33 @@ gst_wl_window_set_force_aspect_ratio (GstWlWindow * self,
   priv->force_aspect_ratio = force_aspect_ratio;
 
   gst_wl_window_update_geometry (self);
+}
+
+/**
+  * gst_wl_window_set_crop_meta:
+  * @self: A #GstWlWindow
+  *
+  * Sets the crop rectangle to be offloaded to the compositor. Note that this
+  * crop is relative to the buffer data, it will be tranformed accordingly to
+  * match orientation of the image. This is doubled buffered and will be applied
+  * to the next render.
+  *
+  * Since: 1.28
+  */
+void
+gst_wl_window_set_crop_meta (GstWlWindow * self, GstVideoCropMeta * crop_meta)
+{
+  GstWlWindowPrivate *priv = gst_wl_window_get_instance_private (self);
+
+  if (crop_meta) {
+    priv->pending_crop.x = crop_meta->x;
+    priv->pending_crop.y = crop_meta->y;
+    priv->pending_crop.w = crop_meta->width;
+    priv->pending_crop.h = crop_meta->height;
+  } else {
+    priv->pending_crop.x = 0;
+    priv->pending_crop.y = 0;
+    priv->pending_crop.w = priv->video_width;
+    priv->pending_crop.h = priv->video_height;
+  }
 }
