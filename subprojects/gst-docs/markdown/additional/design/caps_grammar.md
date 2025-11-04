@@ -16,7 +16,7 @@ Original document can be found [here](https://gitlab.freedesktop.org/gstreamer/g
 
 ### CAPS
 ```
-CAPS = STRUCTURE [ ';' STRUCTURE ]*
+CAPS = STRUCTURE [ ';' STRUCTURE ]* [';']
 ```
 
 ### STRUCTURE
