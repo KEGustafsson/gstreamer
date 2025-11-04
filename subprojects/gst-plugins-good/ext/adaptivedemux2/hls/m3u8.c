@@ -1426,15 +1426,14 @@ gst_hls_media_playlist_seek (GstHLSMediaPlaylist * playlist, gboolean forward,
 
 out:
   if (res) {
-    /* For snap seeks, use the segment boundary. For regular seeks, preserve
-     * the target position to avoid jumping to segment start */
-    GstClockTimeDiff result_time = res->stream_time;
-    if (!snap_nearest && !snap_after) {
-      /* Clamp target position to segment boundaries */
-      result_time = MAX (ts, res->stream_time);
-      result_time = MIN (result_time,
-          (GstClockTimeDiff) (res->stream_time + res->duration));
-    }
+    /* Preserve the target position, clamped to segment boundaries.
+     * This ensures that tracks with long segments (e.g., subtitles)
+     * don't force the entire seek to the segment start.
+     * For keyframe/snap seeks, the actual snapping happens in the video
+     * decoder - subtitle tracks can just discard data to catch up. */
+    GstClockTimeDiff result_time = MAX (ts, res->stream_time);
+    result_time = MIN (result_time,
+        (GstClockTimeDiff) (res->stream_time + res->duration));
 
     GST_DEBUG ("Returning segment sn:%" G_GINT64_FORMAT " stream_time:%"
         GST_STIME_FORMAT " duration:%" GST_TIME_FORMAT, res->sequence,
@@ -1456,14 +1455,11 @@ partial_seg_out:
     GstM3U8PartialSegment *part =
         g_ptr_array_index (res->partial_segments, res_part_idx);
 
-    /* For snap seeks, use the partial segment boundary. For regular seeks,
-     * preserve the target position */
-    GstClockTimeDiff result_time = part->stream_time;
-    if (!snap_nearest && !snap_after) {
-      result_time = MAX (ts, part->stream_time);
-      result_time = MIN (result_time,
-          (GstClockTimeDiff) (part->stream_time + part->duration));
-    }
+    /* Preserve the target position, clamped to partial segment boundaries.
+     * Same reasoning as for full segments above. */
+    GstClockTimeDiff result_time = MAX (ts, part->stream_time);
+    result_time = MIN (result_time,
+        (GstClockTimeDiff) (part->stream_time + part->duration));
 
     GST_DEBUG ("Returning partial segment sn:%" G_GINT64_FORMAT
         " part_idx %u stream_time:%" GST_STIME_FORMAT " duration:%"
