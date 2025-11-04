@@ -248715,6 +248715,62 @@
                 },
                 "rank": "primary"
             },
+            "ioutracker": {
+                "author": "Santosh Mahto <santosh.mahto@collabora.com>",
+                "description": "Tracks the object n video frames using Intersection-over-Union method (IoU) method. This is used for simple case of object tracking due to algorithm limitations.",
+                "hierarchy": [
+                    "GstIouTracker",
+                    "GstBaseTransform",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "klass": "Analyzer/Video",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-raw:\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-raw:\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "properties": {
+                    "iou-score-threshold": {
+                        "blurb": "min iou score of two boxes in consecutive frame to consider it as same object",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "0.5",
+                        "max": "1.0",
+                        "min": "0",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "gfloat",
+                        "writable": true
+                    },
+                    "min-frame-count-for-lost-track": {
+                        "blurb": "Min number of consecutive frame where object is absent before track is marked as lost",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "5",
+                        "max": "-1",
+                        "min": "0",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "guint",
+                        "writable": true
+                    }
+                },
+                "rank": "primary"
+            },
             "ultralightfacedetectortensordec": {
                 "author": "Raghavendra Rao <raghavendra.rao@collabora.com>",
                 "description": "Detect tensor output from the inference of Ultra Light Face Detection to detect the faces in video frames.The original repository of the Ultra Light Face Detection is located at https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB.",
