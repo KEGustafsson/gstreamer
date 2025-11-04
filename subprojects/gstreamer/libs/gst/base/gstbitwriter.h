@@ -29,11 +29,9 @@
 #include <string.h>
 
 G_BEGIN_DECLS
-
 #define GST_BIT_WRITER_DATA(writer)     ((writer)->data)
 #define GST_BIT_WRITER_BIT_SIZE(writer) ((writer)->bit_size)
 #define GST_BIT_WRITER(writer)          ((GstBitWriter *) (writer))
-
 typedef struct _GstBitWriter GstBitWriter;
 
 /**
@@ -50,92 +48,101 @@ struct _GstBitWriter
   guint8 *data;
   guint bit_size;
 
-  /*< private >*/
-  guint bit_capacity; /* Capacity of the allocated data */
-  gboolean auto_grow; /* Whether space can auto grow */
+  /*< private > */
+  guint bit_capacity;           /* Capacity of the allocated data */
+  gboolean auto_grow;           /* Whether space can auto grow */
   gboolean owned;
   gpointer _gst_reserved[GST_PADDING];
 };
 
-GST_BASE_API
-GstBitWriter *  gst_bit_writer_new              (void) G_GNUC_MALLOC;
+GST_BASE_API GstBitWriter *
+gst_bit_writer_new (void)
+    G_GNUC_MALLOC;
 
 GST_BASE_API
-GstBitWriter *  gst_bit_writer_new_with_size    (guint32 size, gboolean fixed) G_GNUC_MALLOC;
+    GstBitWriter * gst_bit_writer_new_with_size (guint32 size,
+    gboolean fixed) G_GNUC_MALLOC;
 
 GST_BASE_API
-GstBitWriter *  gst_bit_writer_new_with_data    (guint8 *data, guint size,
-						 gboolean initialized) G_GNUC_MALLOC;
+    GstBitWriter * gst_bit_writer_new_with_data (guint8 * data, guint size,
+    gboolean initialized) G_GNUC_MALLOC;
+
+     GST_BASE_API void
+     gst_bit_writer_free (GstBitWriter * bitwriter);
 
 GST_BASE_API
-void            gst_bit_writer_free             (GstBitWriter *bitwriter);
+    guint8 * gst_bit_writer_free_and_get_data (GstBitWriter *
+    bitwriter) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_BASE_API
-guint8 *        gst_bit_writer_free_and_get_data (GstBitWriter *bitwriter) G_GNUC_WARN_UNUSED_RESULT;
+    GstBuffer * gst_bit_writer_free_and_get_buffer (GstBitWriter *
+    bitwriter) G_GNUC_WARN_UNUSED_RESULT;
+
+     GST_BASE_API void
+     gst_bit_writer_init (GstBitWriter * bitwriter);
+
+     GST_BASE_API void
+     gst_bit_writer_init_with_size (GstBitWriter * bitwriter,
+    guint32 size, gboolean fixed);
+
+     GST_BASE_API void
+     gst_bit_writer_init_with_data (GstBitWriter * bitwriter, guint8 * data,
+    guint size, gboolean initialized);
+
+     GST_BASE_API void
+     gst_bit_writer_reset (GstBitWriter * bitwriter);
 
 GST_BASE_API
-GstBuffer *     gst_bit_writer_free_and_get_buffer (GstBitWriter *bitwriter) G_GNUC_WARN_UNUSED_RESULT;
+    guint8 * gst_bit_writer_reset_and_get_data (GstBitWriter *
+    bitwriter) G_GNUC_WARN_UNUSED_RESULT;
 
 GST_BASE_API
-void            gst_bit_writer_init             (GstBitWriter *bitwriter);
+    GstBuffer * gst_bit_writer_reset_and_get_buffer (GstBitWriter *
+    bitwriter) G_GNUC_WARN_UNUSED_RESULT;
+
+     GST_BASE_API guint
+     gst_bit_writer_get_size (const GstBitWriter * bitwriter);
+
+     GST_BASE_API guint8 *
+     gst_bit_writer_get_data (const GstBitWriter * bitwriter);
 
 GST_BASE_API
-void            gst_bit_writer_init_with_size   (GstBitWriter *bitwriter,
-						 guint32 size, gboolean fixed);
+    gboolean gst_bit_writer_set_pos (GstBitWriter * bitwriter, guint pos);
 
 GST_BASE_API
-void            gst_bit_writer_init_with_data   (GstBitWriter *bitwriter,  guint8 *data,
-						 guint size, gboolean initialized);
+    guint gst_bit_writer_get_remaining (const GstBitWriter * bitwriter);
 
 GST_BASE_API
-void            gst_bit_writer_reset            (GstBitWriter *bitwriter);
+    gboolean gst_bit_writer_put_bits_uint8 (GstBitWriter * bitwriter,
+    guint8 value, guint nbits);
 
 GST_BASE_API
-guint8 *        gst_bit_writer_reset_and_get_data (GstBitWriter *bitwriter) G_GNUC_WARN_UNUSED_RESULT;
+    gboolean gst_bit_writer_put_bits_uint16 (GstBitWriter * bitwriter,
+    guint16 value, guint nbits);
 
 GST_BASE_API
-GstBuffer *     gst_bit_writer_reset_and_get_buffer (GstBitWriter *bitwriter) G_GNUC_WARN_UNUSED_RESULT;
+    gboolean gst_bit_writer_put_bits_uint32 (GstBitWriter * bitwriter,
+    guint32 value, guint nbits);
 
 GST_BASE_API
-guint           gst_bit_writer_get_size         (const GstBitWriter *bitwriter);
+    gboolean gst_bit_writer_put_bits_uint64 (GstBitWriter * bitwriter,
+    guint64 value, guint nbits);
 
 GST_BASE_API
-guint8 *        gst_bit_writer_get_data         (const GstBitWriter *bitwriter);
+    gboolean gst_bit_writer_put_bytes (GstBitWriter * bitwriter,
+    const guint8 * data, guint nbytes);
 
 GST_BASE_API
-gboolean        gst_bit_writer_set_pos          (GstBitWriter *bitwriter, guint pos);
+    gboolean gst_bit_writer_align_bytes (GstBitWriter * bitwriter,
+    guint8 trailing_bit);
 
-GST_BASE_API
-guint           gst_bit_writer_get_remaining    (const GstBitWriter *bitwriter);
-
-GST_BASE_API
-gboolean        gst_bit_writer_put_bits_uint8   (GstBitWriter *bitwriter, guint8 value,
-						 guint nbits);
-
-GST_BASE_API
-gboolean        gst_bit_writer_put_bits_uint16  (GstBitWriter *bitwriter, guint16 value,
-						 guint nbits);
-
-GST_BASE_API
-gboolean        gst_bit_writer_put_bits_uint32  (GstBitWriter *bitwriter, guint32 value,
-						 guint nbits);
-
-GST_BASE_API
-gboolean        gst_bit_writer_put_bits_uint64  (GstBitWriter *bitwriter, guint64 value,
-						 guint nbits);
-
-GST_BASE_API
-gboolean        gst_bit_writer_put_bytes        (GstBitWriter *bitwriter, const guint8 *data,
-						 guint nbytes);
-
-GST_BASE_API
-gboolean        gst_bit_writer_align_bytes      (GstBitWriter *bitwriter, guint8 trailing_bit);
-
-static const guint8 _gst_bit_writer_bit_filling_mask[9] = {
-    0x00, 0x01, 0x03, 0x07,
-    0x0F, 0x1F, 0x3F, 0x7F,
-    0xFF
-};
+     static const
+         guint8
+         _gst_bit_writer_bit_filling_mask[9] = {
+       0x00, 0x01, 0x03, 0x07,
+       0x0F, 0x1F, 0x3F, 0x7F,
+       0xFF
+     };
 
 /* Aligned to 256 bytes */
 #define __GST_BITS_WRITER_ALIGNMENT_MASK 2047
@@ -161,6 +168,7 @@ _gst_bit_writer_check_remaining (GstBitWriter * bitwriter, guint32 bits)
       && ((new_bit_size & __GST_BITS_WRITER_ALIGNMENT_MASK) == 0));
   clear_pos = ((bitwriter->bit_size + 7) >> 3);
   bitwriter->data = (guint8 *) g_realloc (bitwriter->data, (new_bit_size >> 3));
+  g_return_val_if_fail (bitwriter->data != NULL, FALSE);
   memset (bitwriter->data + clear_pos, 0, (new_bit_size >> 3) - clear_pos);
   bitwriter->bit_capacity = new_bit_size;
   return TRUE;
@@ -203,13 +211,12 @@ gst_bit_writer_put_bits_uint##bits##_unchecked( \
 }
 
 __GST_BIT_WRITER_WRITE_BITS_UNCHECKED (8)
-__GST_BIT_WRITER_WRITE_BITS_UNCHECKED (16)
-__GST_BIT_WRITER_WRITE_BITS_UNCHECKED (32)
-__GST_BIT_WRITER_WRITE_BITS_UNCHECKED (64)
+    __GST_BIT_WRITER_WRITE_BITS_UNCHECKED (16)
+    __GST_BIT_WRITER_WRITE_BITS_UNCHECKED (32)
+    __GST_BIT_WRITER_WRITE_BITS_UNCHECKED (64)
 #undef __GST_BIT_WRITER_WRITE_BITS_UNCHECKED
-
-static inline guint
-gst_bit_writer_get_size_unchecked (const GstBitWriter * bitwriter)
+     static inline guint
+         gst_bit_writer_get_size_unchecked (const GstBitWriter * bitwriter)
 {
   return GST_BIT_WRITER_BIT_SIZE (bitwriter);
 }
@@ -286,13 +293,12 @@ _gst_bit_writer_put_bits_uint##bits##_inline( \
 }
 
 __GST_BIT_WRITER_WRITE_BITS_INLINE (8)
-__GST_BIT_WRITER_WRITE_BITS_INLINE (16)
-__GST_BIT_WRITER_WRITE_BITS_INLINE (32)
-__GST_BIT_WRITER_WRITE_BITS_INLINE (64)
+    __GST_BIT_WRITER_WRITE_BITS_INLINE (16)
+    __GST_BIT_WRITER_WRITE_BITS_INLINE (32)
+    __GST_BIT_WRITER_WRITE_BITS_INLINE (64)
 #undef __GST_BIT_WRITER_WRITE_BITS_INLINE
-
-static inline guint
-_gst_bit_writer_get_size_inline (const GstBitWriter * bitwriter)
+     static inline guint
+         _gst_bit_writer_get_size_inline (const GstBitWriter * bitwriter)
 {
   g_return_val_if_fail (bitwriter != NULL, 0);
 
@@ -380,5 +386,4 @@ _gst_bit_writer_align_bytes_inline (GstBitWriter * bitwriter,
 #endif
 
 G_END_DECLS
-
 #endif /* GST_BIT_WRITER_H */
