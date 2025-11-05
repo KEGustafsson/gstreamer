@@ -101,7 +101,7 @@ static CMSampleBufferRef cm_sample_buffer_from_gst_buffer (GstVtdec * vtdec,
 static GstFlowReturn gst_vtdec_drain_decoder (GstVideoDecoder * decoder,
     gboolean flush);
 static CMFormatDescriptionRef create_format_description (GstVtdec * vtdec,
-    CMVideoCodecType cm_format);
+    CMVideoCodecType cm_format, GstCaps * caps);
 static CMFormatDescriptionRef
 create_format_description_from_codec_data (GstVtdec * vtdec,
     CMVideoCodecType cm_format, GstBuffer * codec_data);
@@ -129,7 +129,9 @@ static GstStaticPadTemplate gst_vtdec_sink_template =
         "video/mpeg, mpegversion=2, systemstream=false, parsed=true;"
         "image/jpeg;"
         "video/x-prores, variant = { (string)standard, (string)hq, (string)lt,"
-        " (string)proxy, (string)4444, (string)4444xq };")
+        " (string)proxy, (string)4444, (string)4444xq };"
+        "video/x-vp9, parsed=(boolean)true,"
+        " chroma-format=(string){4:2:0, 4:2:2, 4:4:4};")
     );
 
 /* define EnableHardwareAcceleratedVideoDecoder in < 10.9 */
@@ -699,6 +701,8 @@ gst_vtdec_set_format (GstVideoDecoder * decoder, GstVideoCodecState * state)
     cm_format = kCMVideoCodecType_HEVC;
   } else if (!strcmp (caps_name, "video/mpeg")) {
     cm_format = kCMVideoCodecType_MPEG2Video;
+  } else if (!strcmp (caps_name, "video/x-vp9")) {
+    cm_format = kCMVideoCodecType_VP9;
   } else if (!strcmp (caps_name, "image/jpeg")) {
     cm_format = kCMVideoCodecType_JPEG;
   } else if (!strcmp (caps_name, "video/x-prores")) {
@@ -712,6 +716,9 @@ gst_vtdec_set_format (GstVideoDecoder * decoder, GstVideoCodecState * state)
       return FALSE;
     }
   }
+
+  if (__builtin_available (macOS 11.0, *))
+    VTRegisterSupplementalVideoDecoderIfAvailable (cm_format);
 
   if ((cm_format == kCMVideoCodecType_H264
           || cm_format == kCMVideoCodecType_HEVC)
@@ -735,7 +742,8 @@ gst_vtdec_set_format (GstVideoDecoder * decoder, GstVideoCodecState * state)
     format_description = create_format_description_from_codec_data (vtdec,
         cm_format, state->codec_data);
   } else {
-    format_description = create_format_description (vtdec, cm_format);
+    format_description = create_format_description (vtdec, cm_format,
+        state->caps);
   }
 
   if (vtdec->format_description)
@@ -988,15 +996,82 @@ gst_vtdec_create_session (GstVtdec * vtdec, GstVideoFormat format,
   return status;
 }
 
+struct vt_vp9_codec_data {
+  guint8 version;
+  guint8 flags[3];
+  guint8 profile;
+  guint8 level;
+  guint8 format_flags;
+  guint8 primaries;
+  guint8 transfer;
+  guint8 matrix;
+  guint16 zero; /* unknown, possibly padding */
+};
+
 static CMFormatDescriptionRef
-create_format_description (GstVtdec * vtdec, CMVideoCodecType cm_format)
+create_format_description (GstVtdec * vtdec, CMVideoCodecType cm_format,
+    GstCaps * caps)
 {
   OSStatus status;
   CMFormatDescriptionRef format_description;
+  CFMutableDictionaryRef extensions = NULL, atoms;
+
+  if (cm_format == kCMVideoCodecType_VP9) {
+    GstStructure *structure = gst_caps_get_structure (caps, 0);
+    const char *chroma_format, *profile;
+    struct vt_vp9_codec_data data;
+    guint depth;
+
+    memset (&data, 0, sizeof (data));
+    data.version = 1;
+
+    profile = gst_structure_get_string(structure, "profile");
+    if (!strcmp (profile, "3"))
+      data.profile = 3;
+    if (!strcmp (profile, "2"))
+      data.profile = 2;
+    if (!strcmp (profile, "1"))
+      data.profile = 1;
+
+    gst_structure_get_uint (structure, "bit-depth-luma", &depth);
+    data.format_flags = (depth << 4);
+    chroma_format = gst_structure_get_string (structure, "chroma-format");
+    if (!strcmp (chroma_format, "4:2:0"))
+      data.format_flags |= (1u << 1);
+    else if (!strcmp (chroma_format, "4:2:2"))
+      data.format_flags |= (2u << 1);
+    else
+      data.format_flags |= (3u << 1);
+    if (vtdec->video_info.colorimetry.range == GST_VIDEO_COLOR_RANGE_0_255)
+      data.format_flags |= 0x1;
+
+    data.primaries = gst_video_color_primaries_to_iso (
+        vtdec->video_info.colorimetry.primaries);
+    data.transfer = gst_video_transfer_function_to_iso (
+        vtdec->video_info.colorimetry.transfer);
+    data.matrix = gst_video_color_matrix_to_iso (
+        vtdec->video_info.colorimetry.matrix);
+
+    extensions =
+        CFDictionaryCreateMutable (NULL, 0, &kCFTypeDictionaryKeyCallBacks,
+        &kCFTypeDictionaryValueCallBacks);
+
+    atoms = CFDictionaryCreateMutable (NULL, 0, &kCFTypeDictionaryKeyCallBacks,
+        &kCFTypeDictionaryValueCallBacks);
+
+    gst_vtutil_dict_set_data (atoms, CFSTR ("vpcC"), (void *)&data, sizeof (data));
+
+    gst_vtutil_dict_set_object (extensions,
+        CFSTR ("SampleDescriptionExtensionAtoms"), (CFTypeRef *) atoms);
+  }
 
   status = CMVideoFormatDescriptionCreate (NULL,
       cm_format, vtdec->video_info.width, vtdec->video_info.height,
-      NULL, &format_description);
+      extensions, &format_description);
+
+  if (extensions)
+    CFRelease (extensions);
+
   if (status != noErr)
     return NULL;
 
