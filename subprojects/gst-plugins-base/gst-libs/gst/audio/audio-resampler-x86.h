@@ -18,26 +18,13 @@
  */
 
 #include "audio-resampler-macros.h"
-#include "audio-resampler-x86-sse.h"
 #include "audio-resampler-x86-sse2.h"
 #include "audio-resampler-x86-sse41.h"
 
 static void
 audio_resampler_check_x86 (const gchar *option)
 {
-  if (!strcmp (option, "sse")) {
-#if HAVE_SSE
-    GST_INFO ("enable SSE optimisations");
-    resample_gfloat_full_1 = resample_gfloat_full_1_sse;
-    resample_gfloat_linear_1 = resample_gfloat_linear_1_sse;
-    resample_gfloat_cubic_1 = resample_gfloat_cubic_1_sse;
-
-    interpolate_gfloat_linear = interpolate_gfloat_linear_sse;
-    interpolate_gfloat_cubic = interpolate_gfloat_cubic_sse;
-#else
-    GST_INFO ("SSE optimisations not enabled");
-#endif
-  } else if (!strcmp (option, "sse2")) {
+  if (!strcmp (option, "sse2")) {
 #if HAVE_SSE2
     GST_INFO ("enable SSE2 optimisations");
     resample_gint16_full_1 = resample_gint16_full_1_sse2;

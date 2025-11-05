@@ -410,27 +410,21 @@ base_platform_dep += [atomic_dep]
 # Used to build SSE* things in audio-resampler
 if cc.get_argument_syntax() == 'msvc'
   if host_machine.cpu_family() == 'x86_64'
-    sse_args = '/arch:SSE2'
     # x64 msvc supports /arch:SSE4.2 only since Nov 2024
     # See https://developercommunity.visualstudio.com/t/Add-arch:SSE42-level-to-allow-optimiz/10664771
     # See also https://learn.microsoft.com/en-us/cpp/intrinsics/check-isa-arch-support?view=msvc-170
     sse41_args = '/arch:SSE2'
   else
-    sse_args = '/arch:SSE'
     sse41_args = '/arch:SSE2'
   endif
   sse2_args = '/arch:SSE2'
-  # By default, x86 targets /arch:SSE2. But we should
-  # override that in case someone supplied CFLAGS
-  have_sse = cc.has_argument(sse_args)
+
   have_sse2 = cc.has_argument(sse2_args)
   have_sse41 = cc.has_argument(sse41_args)
 else
-  sse_args = '-msse'
   sse2_args = '-msse2'
   sse41_args = '-msse4.1'
 
-  have_sse = cc.has_argument(sse_args)
   have_sse2 = cc.has_argument(sse2_args)
   have_sse41 = cc.has_argument(sse41_args)
 endif
