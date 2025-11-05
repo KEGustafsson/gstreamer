@@ -3586,6 +3586,7 @@ retry:
   if (G_UNLIKELY (parsebin->shutdown)) {
     GST_WARNING_OBJECT (parsebin,
         "Currently, shutting down, aborting exposing");
+    g_string_free (missing_plugin_details, TRUE);
     DYN_UNLOCK (parsebin);
     g_string_free (missing_plugin_details, TRUE);
     return FALSE;
