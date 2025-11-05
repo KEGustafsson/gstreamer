@@ -458,7 +458,7 @@ gst_dtmf_prepare_timestamps (GstDTMFSrc * dtmfsrc)
     /* If there is no valid start time, lets use now as the start time */
 
     clock = gst_element_get_clock (GST_ELEMENT (dtmfsrc));
-    if (clock != NULL) {
+    if (clock) {
       timestamp = gst_clock_get_time (clock)
           - gst_element_get_base_time (GST_ELEMENT (dtmfsrc));
       gst_object_unref (clock);
@@ -653,7 +653,7 @@ gst_dtmf_src_create (GstBaseSrc * basesrc, guint64 offset,
 
   do {
 
-    if (dtmfsrc->last_event == NULL) {
+    if (!dtmfsrc->last_event) {
       GST_DEBUG_OBJECT (dtmfsrc, "popping");
       event = g_async_queue_pop (dtmfsrc->event_queue);
 
@@ -694,7 +694,7 @@ gst_dtmf_src_create (GstBaseSrc * basesrc, guint64 offset,
         MIN_DUTY_CYCLE) {
       event = g_async_queue_try_pop (dtmfsrc->event_queue);
 
-      if (event != NULL) {
+      if (event) {
 
         switch (event->event_type) {
           case DTMF_EVENT_TYPE_START:
