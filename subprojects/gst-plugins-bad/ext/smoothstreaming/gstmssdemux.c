@@ -381,12 +381,24 @@ _create_pad (GstMssDemux * mssdemux, GstMssStream * manifeststream)
   GST_DEBUG_OBJECT (mssdemux, "Found stream of type: %s",
       gst_mss_stream_type_name (streamtype));
 
-  /* TODO use stream's name/bitrate/index as the pad name? */
+  /* Use stream's bitrate and index in the pad name for better identification */
   if (streamtype == MSS_STREAM_TYPE_VIDEO) {
-    name = g_strdup_printf ("video_%02u", mssdemux->n_videos++);
+    guint64 bitrate = gst_mss_stream_get_current_bitrate (manifeststream);
+    if (bitrate > 0) {
+      name = g_strdup_printf ("video_%02u_%ukbps", mssdemux->n_videos++,
+          (guint) (bitrate / 1000));
+    } else {
+      name = g_strdup_printf ("video_%02u", mssdemux->n_videos++);
+    }
     tmpl = gst_static_pad_template_get (&gst_mss_demux_videosrc_template);
   } else if (streamtype == MSS_STREAM_TYPE_AUDIO) {
-    name = g_strdup_printf ("audio_%02u", mssdemux->n_audios++);
+    guint64 bitrate = gst_mss_stream_get_current_bitrate (manifeststream);
+    if (bitrate > 0) {
+      name = g_strdup_printf ("audio_%02u_%ukbps", mssdemux->n_audios++,
+          (guint) (bitrate / 1000));
+    } else {
+      name = g_strdup_printf ("audio_%02u", mssdemux->n_audios++);
+    }
     tmpl = gst_static_pad_template_get (&gst_mss_demux_audiosrc_template);
   }
 
