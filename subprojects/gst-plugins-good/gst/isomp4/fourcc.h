@@ -426,6 +426,9 @@ G_BEGIN_DECLS
 /* Chapters reference */
 #define FOURCC_chap     GST_MAKE_FOURCC('c','h','a','p')
 
+/* Subsegment association */
+#define FOURCC_sbas     GST_MAKE_FOURCC('s','b','a','s')
+
 /* For Microsoft Wave formats embedded in quicktime, the FOURCC is
    'm', 's', then the 16 bit wave codec id */
 #define MS_WAVE_FOURCC(codecid)  GST_MAKE_FOURCC( \
@@ -473,6 +476,9 @@ G_BEGIN_DECLS
 #define FOURCC_HapA     GST_MAKE_FOURCC('H','a','p','A')
 #define FOURCC_Hap7     GST_MAKE_FOURCC('H','a','p','7')
 #define FOURCC_HapH     GST_MAKE_FOURCC('H','a','p','H')
+
+/* Low Complexity Enhancement Video Coding */
+#define FOURCC_lvc1     GST_MAKE_FOURCC ('l','v','c','1')
 
 G_END_DECLS
 
