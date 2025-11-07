@@ -113,7 +113,7 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
     gboolean needs_converters)
 {
   GESTrackElement *trksrc = GES_TRACK_ELEMENT (self);
-  GstElement *positioner, *videoflip, *capsfilter, *videorate;
+  GstElement *positioner, *videoconvert, *videoconvert2, *videoflip, *capsfilter, *videorate;
   const gchar *positioner_props[]
       = { "alpha", "posx", "fposx", "posy", "fposy", "width", "fwidth",
     "height", "fheight", "operator", "zorder", NULL
@@ -131,7 +131,14 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
   g_ptr_array_add (elements, positioner);
 
   if (needs_converters)
-    g_ptr_array_add (elements, gst_element_factory_make ("videoconvert", NULL));
+  {
+    /* Set n-threads to 0 to request multi-threaded format conversion.
+       This will allow for much better performance especially with
+       larger resolutions. */
+    videoconvert = gst_element_factory_make ("videoconvert", NULL);
+    g_object_set (videoconvert, "n-threads", 0, NULL);
+    g_ptr_array_add (elements, videoconvert);
+  }
 
   /* If there's image-orientation tag, make sure the image is correctly oriented
    * before we scale it. */
@@ -146,8 +153,13 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
     g_ptr_array_add (elements, gst_element_factory_make ("videoscale", ename));
     g_free (ename);
     ename = g_strdup_printf ("ges%s-convert", GES_TIMELINE_ELEMENT_NAME (self));
-    g_ptr_array_add (elements, gst_element_factory_make ("videoconvert",
-            ename));
+
+    /* Set n-threads to 0 to request multi-threaded format conversion.
+       This will allow for much better performance especially with
+       larger resolutions. */
+    videoconvert2 = gst_element_factory_make ("videoconvert", ename);
+    g_object_set (videoconvert2, "n-threads", 0, NULL);
+    g_ptr_array_add (elements, videoconvert2);
     g_free (ename);
   }
   ename = g_strdup_printf ("ges%s-rate", GES_TIMELINE_ELEMENT_NAME (self));

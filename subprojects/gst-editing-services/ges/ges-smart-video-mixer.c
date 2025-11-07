@@ -328,6 +328,15 @@ _request_new_pad (GstElement * element, GstPadTemplate * templ,
     return NULL;
   }
 
+  /* Set n-threads to 0 to request multi-threaded format conversion.
+     This will allow for much better performance especially with
+     larger resolutions. */
+  GstStructure *convert_config;
+  convert_config = gst_structure_new_static_str_empty ("GstVideoConverterConfig");
+  gst_structure_set_static_str (convert_config, GST_VIDEO_CONVERTER_OPT_THREADS,
+    G_TYPE_UINT, 0, NULL);
+  g_object_set (infos->real_mixer_pad, "converter-config", convert_config, NULL);
+
   infos->self = self;
 
   ghost = g_object_new (ges_smart_mixer_pad_get_type (), "name", name,
@@ -501,7 +510,11 @@ ges_smart_mixer_constructed (GObject * obj)
   g_object_set (identity, "drop-allocation", TRUE, NULL);
   g_assert (identity);
 
+  /* Set n-threads to 0 to request multi-threaded format conversion.
+     This will allow for much better performance especially with
+     larger resolutions. */
   videoconvert = gst_element_factory_make ("videoconvert", NULL);
+  g_object_set (videoconvert, "n-threads", 0, NULL);
   g_assert (videoconvert);
 
   gst_bin_add_many (GST_BIN (self), self->mixer, identity, videoconvert, NULL);
