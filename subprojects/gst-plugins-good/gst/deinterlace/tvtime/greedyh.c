@@ -35,11 +35,10 @@
 #include <string.h>
 
 #include <gst/gst.h>
+#include <gst/gstcpuid.h>
+
 #include "plugins.h"
 #include "gstdeinterlacemethod.h"
-#ifdef HAVE_ORC
-#include <orc/orc.h>
-#endif
 
 #define GST_TYPE_DEINTERLACE_METHOD_GREEDY_H	(gst_deinterlace_method_greedy_h_get_type ())
 #define GST_IS_DEINTERLACE_METHOD_GREEDY_H(obj)		(G_TYPE_CHECK_INSTANCE_TYPE ((obj), GST_TYPE_DEINTERLACE_METHOD_GREEDY_H))
@@ -927,8 +926,9 @@ gst_deinterlace_method_greedy_h_class_init (GstDeinterlaceMethodGreedyHClass *
   GstDeinterlaceMethodClass *dim_class = (GstDeinterlaceMethodClass *) klass;
   GObjectClass *gobject_class = (GObjectClass *) klass;
 #ifdef BUILD_X86_ASM
-  guint cpu_flags =
-      orc_target_get_default_flags (orc_target_get_by_name ("mmx"));
+  const GstCpuid *cpuid = gst_cpuid_get_supported_sets ();
+  GST_LOG ("cpuid: [mmx=%x, mmxext=%x, 3dnow=%x]",
+      cpuid->mmx, cpuid->mmxext, cpuid->_3dnow);
 #endif
 
   gobject_class->set_property = gst_deinterlace_method_greedy_h_set_property;
@@ -970,13 +970,13 @@ gst_deinterlace_method_greedy_h_class_init (GstDeinterlaceMethodGreedyHClass *
   dim_class->deinterlace_frame_y41b = deinterlace_frame_di_greedyh_planar;
 
 #ifdef BUILD_X86_ASM
-  if (cpu_flags & ORC_TARGET_MMX_MMXEXT) {
+  if (cpuid->mmxext) {
     klass->scanline_yuy2 = greedyh_scanline_MMXEXT_yuy2;
     klass->scanline_uyvy = greedyh_scanline_MMXEXT_uyvy;
-  } else if (cpu_flags & ORC_TARGET_MMX_3DNOW) {
+  } else if (cpuid->_3dnow) {
     klass->scanline_yuy2 = greedyh_scanline_3DNOW_yuy2;
     klass->scanline_uyvy = greedyh_scanline_3DNOW_uyvy;
-  } else if (cpu_flags & ORC_TARGET_MMX_MMX) {
+  } else if (cpuid->mmx) {
     klass->scanline_yuy2 = greedyh_scanline_MMX_yuy2;
     klass->scanline_uyvy = greedyh_scanline_MMX_uyvy;
   } else {

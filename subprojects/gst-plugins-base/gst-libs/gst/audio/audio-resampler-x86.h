@@ -17,15 +17,20 @@
  * Boston, MA 02110-1301, USA.
  */
 
+#include <gst/gstinfo.h>
+#include <gst/gstcpuid.h>
+
 #include "audio-resampler-macros.h"
 #include "audio-resampler-x86-sse2.h"
 #include "audio-resampler-x86-sse41.h"
 
-static void
-audio_resampler_check_x86 (const gchar *option)
+static inline void
+audio_resampler_check_x86 (GstCpuid *arch)
 {
-  if (!strcmp (option, "sse2")) {
-#if HAVE_SSE2
+  g_return_if_fail (arch != NULL);
+  GST_LOG ("cpuid: [sse2=%x, sse4_1=%x]", arch->sse2, arch->sse4_1);
+  if (arch->sse2) {
+#ifdef HAVE_SSE2
     GST_INFO ("enable SSE2 optimisations");
     resample_gint16_full_1 = resample_gint16_full_1_sse2;
     resample_gint16_linear_1 = resample_gint16_linear_1_sse2;
@@ -43,8 +48,8 @@ audio_resampler_check_x86 (const gchar *option)
 #else
     GST_INFO ("SSE2 optimisations not enabled");
 #endif
-  } else if (!strcmp (option, "sse41")) {
-#if HAVE_SSE41
+  } else if (arch->sse4_1) {
+#ifdef HAVE_SSE41
     GST_INFO ("enable SSE41 optimisations");
     resample_gint32_full_1 = resample_gint32_full_1_sse41;
     resample_gint32_linear_1 = resample_gint32_linear_1_sse41;
