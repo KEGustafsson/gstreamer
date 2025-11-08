@@ -336,6 +336,7 @@ _request_new_pad (GstElement * element, GstPadTemplate * templ,
   gst_structure_set_static_str (convert_config, GST_VIDEO_CONVERTER_OPT_THREADS,
     G_TYPE_UINT, 0, NULL);
   g_object_set (infos->real_mixer_pad, "converter-config", convert_config, NULL);
+  gst_structure_free (convert_config);
 
   infos->self = self;
 
