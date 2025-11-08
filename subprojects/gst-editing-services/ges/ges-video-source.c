@@ -118,6 +118,7 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
       = { "alpha", "posx", "fposx", "posy", "fposy", "width", "fwidth",
     "height", "fheight", "operator", "zorder", NULL
   };
+  const gchar *videoconvert_props[] = { "n-threads", NULL };
   const gchar *videoflip_props[] = { "video-direction", NULL };
   gchar *ename = NULL;
 
@@ -132,11 +133,7 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
 
   if (needs_converters)
   {
-    /* Set n-threads to 0 to request multi-threaded format conversion.
-       This will allow for much better performance especially with
-       larger resolutions. */
     videoconvert = gst_element_factory_make ("videoconvert", NULL);
-    g_object_set (videoconvert, "n-threads", 0, NULL);
     g_ptr_array_add (elements, videoconvert);
   }
 
@@ -154,11 +151,7 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
     g_free (ename);
     ename = g_strdup_printf ("ges%s-convert", GES_TIMELINE_ELEMENT_NAME (self));
 
-    /* Set n-threads to 0 to request multi-threaded format conversion.
-       This will allow for much better performance especially with
-       larger resolutions. */
     videoconvert2 = gst_element_factory_make ("videoconvert", ename);
-    g_object_set (videoconvert2, "n-threads", 0, NULL);
     g_ptr_array_add (elements, videoconvert2);
     g_free (ename);
   }
@@ -180,6 +173,12 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
 
   ges_track_element_add_children_props (trksrc, positioner, NULL, NULL,
       positioner_props);
+  if (needs_converters) {
+    ges_track_element_add_children_props (trksrc, videoconvert, NULL, NULL,
+        videoconvert_props);
+    ges_track_element_add_children_props (trksrc, videoconvert2, NULL, NULL,
+        videoconvert_props);
+  }
   ges_track_element_add_children_props (trksrc, videoflip, NULL, NULL,
       videoflip_props);
 
