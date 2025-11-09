@@ -113,8 +113,7 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
     gboolean needs_converters)
 {
   GESTrackElement *trksrc = GES_TRACK_ELEMENT (self);
-  GstElement *positioner, *videoconvert, *videoconvert2, *videoflip,
-      *capsfilter, *videorate;
+  GstElement *positioner, *videoconvert, *videoflip, *capsfilter, *videorate;
   const gchar *positioner_props[]
       = { "alpha", "posx", "fposx", "posy", "fposy", "width", "fwidth",
     "height", "fheight", "operator", "zorder", NULL
@@ -150,8 +149,8 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
     g_free (ename);
 
     ename = g_strdup_printf ("ges%s-convert", GES_TIMELINE_ELEMENT_NAME (self));
-    videoconvert2 = gst_element_factory_make ("videoconvert", ename);
-    g_ptr_array_add (elements, videoconvert2);
+    g_ptr_array_add (elements, gst_element_factory_make ("videoconvert",
+            ename));
     g_free (ename);
   }
   ename = g_strdup_printf ("ges%s-rate", GES_TIMELINE_ELEMENT_NAME (self));
