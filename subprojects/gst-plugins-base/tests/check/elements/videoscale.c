@@ -1012,6 +1012,91 @@ GST_START_TEST (test_transform_meta)
 
 GST_END_TEST;
 
+GST_START_TEST (test_global_task_pool)
+{
+  GstElement *convert1, *convert2, *convert3;
+  GstTaskPool *pool, *retrieved_pool;
+  GstHarness *h1, *h2, *h3;
+  GstBuffer *outbuf;
+
+  /* Create and prepare a shared task pool */
+  pool = gst_shared_task_pool_new ();
+  gst_shared_task_pool_set_max_threads (GST_SHARED_TASK_POOL (pool),
+      g_get_num_processors ());
+  gst_task_pool_prepare (pool, NULL);
+
+  /* Create 3 videoconvertscale instances */
+  convert1 = gst_element_factory_make ("videoconvertscale", NULL);
+  convert2 = gst_element_factory_make ("videoconvertscale", NULL);
+  convert3 = gst_element_factory_make ("videoconvertscale", NULL);
+  fail_unless (convert1 != NULL && convert2 != NULL && convert3 != NULL);
+
+  /* Set global pool on first instance with multi-threading enabled */
+  g_object_set (convert1, "global-task-pool", pool, "n-threads", 4, NULL);
+
+  /* Verify all instances share the same pool */
+  g_object_get (convert1, "global-task-pool", &retrieved_pool, NULL);
+  fail_unless (retrieved_pool == pool);
+  gst_object_unref (retrieved_pool);
+
+  g_object_get (convert2, "global-task-pool", &retrieved_pool, NULL);
+  fail_unless (retrieved_pool == pool);
+  gst_object_unref (retrieved_pool);
+
+  g_object_get (convert3, "global-task-pool", &retrieved_pool, NULL);
+  fail_unless (retrieved_pool == pool);
+  gst_object_unref (retrieved_pool);
+
+  /* Functional test: Run actual conversions through each element */
+  h1 = gst_harness_new_with_element (convert1, "sink", "src");
+  h2 = gst_harness_new_with_element (convert2, "sink", "src");
+  h3 = gst_harness_new_with_element (convert3, "sink", "src");
+
+  gst_harness_set_src_caps_str (h1,
+      "video/x-raw,format=ARGB,width=320,height=240");
+  gst_harness_set_sink_caps_str (h1,
+      "video/x-raw,format=I420,width=320,height=240");
+
+  gst_harness_set_src_caps_str (h2,
+      "video/x-raw,format=ARGB,width=320,height=240");
+  gst_harness_set_sink_caps_str (h2,
+      "video/x-raw,format=I420,width=320,height=240");
+
+  gst_harness_set_src_caps_str (h3,
+      "video/x-raw,format=ARGB,width=320,height=240");
+  gst_harness_set_sink_caps_str (h3,
+      "video/x-raw,format=I420,width=320,height=240");
+
+  /* Push buffers through each - should not crash */
+  fail_unless_equals_int (gst_harness_push (h1,
+          gst_harness_create_buffer (h1, 320 * 240 * 4)), GST_FLOW_OK);
+  fail_unless_equals_int (gst_harness_push (h2,
+          gst_harness_create_buffer (h2, 320 * 240 * 4)), GST_FLOW_OK);
+  fail_unless_equals_int (gst_harness_push (h3,
+          gst_harness_create_buffer (h3, 320 * 240 * 4)), GST_FLOW_OK);
+
+  /* Pull and verify output exists */
+  outbuf = gst_harness_pull (h1);
+  fail_unless (outbuf != NULL);
+  gst_buffer_unref (outbuf);
+
+  outbuf = gst_harness_pull (h2);
+  fail_unless (outbuf != NULL);
+  gst_buffer_unref (outbuf);
+
+  outbuf = gst_harness_pull (h3);
+  fail_unless (outbuf != NULL);
+  gst_buffer_unref (outbuf);
+
+  /* Cleanup */
+  gst_harness_teardown (h1);
+  gst_harness_teardown (h2);
+  gst_harness_teardown (h3);
+  gst_object_unref (pool);
+}
+
+GST_END_TEST;
+
 #endif /* !defined(VSCALE_TEST_GROUP) */
 
 static Suite *
@@ -1035,6 +1120,7 @@ videoscale_suite (void)
 #endif
   tcase_add_test (tc_chain, test_basetransform_negotiation);
   tcase_add_test (tc_chain, test_transform_meta);
+  tcase_add_test (tc_chain, test_global_task_pool);
 #else
 #if VSCALE_TEST_GROUP == 1
   tcase_add_test (tc_chain, test_downscale_640x480_320x240_method_0);

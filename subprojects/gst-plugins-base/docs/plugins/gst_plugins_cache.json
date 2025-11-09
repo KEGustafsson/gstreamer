@@ -14913,6 +14913,17 @@
                         "type": "GstVideoGammaMode",
                         "writable": true
                     },
+                    "global-task-pool": {
+                        "blurb": "Global GstTaskPool for multi-threaded operations. If set, all instances of videoconvertscale and subclasses will use this task pool for their multi-threaded operations.",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "GstTaskPool",
+                        "writable": true
+                    },
                     "matrix-mode": {
                         "blurb": "Matrix Conversion Mode",
                         "conditionally-available": false,
@@ -15176,6 +15187,17 @@
                         "mutable": "null",
                         "readable": true,
                         "type": "GstVideoGammaMode",
+                        "writable": true
+                    },
+                    "global-task-pool": {
+                        "blurb": "Global GstTaskPool for multi-threaded operations. If set, all instances of videoconvertscale and subclasses will use this task pool for their multi-threaded operations.",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "GstTaskPool",
                         "writable": true
                     },
                     "matrix-mode": {

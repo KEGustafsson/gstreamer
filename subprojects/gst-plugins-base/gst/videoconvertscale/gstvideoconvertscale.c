@@ -159,6 +159,7 @@ enum
   PROP_GAMMA_MODE,
   PROP_PRIMARIES_MODE,
   PROP_CONVERTER_CONFIG,
+  PROP_GLOBAL_TASK_POOL,
 };
 
 #undef GST_VIDEO_SIZE_RANGE
@@ -287,6 +288,8 @@ gst_video_convert_scale_class_init (GstVideoConvertScaleClass * klass)
       "videoconvertscale element");
   GST_DEBUG_CATEGORY_GET (CAT_PERFORMANCE, "GST_PERFORMANCE");
 
+  g_mutex_init (&klass->task_pool_lock);
+
   gobject_class->finalize =
       (GObjectFinalizeFunc) gst_video_convert_scale_finalize;
   gobject_class->set_property = gst_video_convert_scale_set_property;
@@ -380,6 +383,21 @@ gst_video_convert_scale_class_init (GstVideoConvertScaleClass * klass)
           " This configuration, if set, takes precedence over the other similar conversion properties.",
           GST_TYPE_STRUCTURE, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
+  /**
+   * GstVideoConvertScale:global-task-pool:
+   *
+   * The #GstTaskPool to use for multi-threaded operations by default.
+   * If this is set, all instances of videoconvertscale and subclasses
+   * will use this task pool for their multi-threaded operations.
+   *
+   * Since: 1.28
+   */
+  g_object_class_install_property (gobject_class, PROP_GLOBAL_TASK_POOL,
+      g_param_spec_object ("global-task-pool", "Global Task Pool",
+          "Global GstTaskPool for multi-threaded operations. "
+          "If set, all instances of videoconvertscale and subclasses "
+          "will use this task pool for their multi-threaded operations.",
+          GST_TYPE_TASK_POOL, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
   gst_element_class_set_static_metadata (element_class,
       "Video colorspace converter and scaler",
@@ -522,6 +540,18 @@ gst_video_convert_scale_set_property (GObject * object, guint prop_id,
       priv->converter_config = g_value_dup_boxed (value);
       priv->converter_config_changed = TRUE;
       break;
+    case PROP_GLOBAL_TASK_POOL:{
+      GstVideoConvertScaleClass *klass =
+          GST_VIDEO_CONVERT_SCALE_GET_CLASS (object);
+      GstTaskPool *pool = g_value_dup_object (value);
+
+      GST_OBJECT_UNLOCK (object);
+      g_mutex_lock (&klass->task_pool_lock);
+      gst_clear_object (&klass->global_task_pool);
+      klass->global_task_pool = pool;
+      g_mutex_unlock (&klass->task_pool_lock);
+      return;
+    }
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -588,6 +618,16 @@ gst_video_convert_scale_get_property (GObject * object, guint prop_id,
     case PROP_CONVERTER_CONFIG:
       g_value_set_boxed (value, priv->converter_config);
       break;
+    case PROP_GLOBAL_TASK_POOL:{
+      GstVideoConvertScaleClass *klass =
+          GST_VIDEO_CONVERT_SCALE_GET_CLASS (object);
+
+      GST_OBJECT_UNLOCK (object);
+      g_mutex_lock (&klass->task_pool_lock);
+      g_value_set_object (value, klass->global_task_pool);
+      g_mutex_unlock (&klass->task_pool_lock);
+      return;
+    }
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -739,6 +779,44 @@ gst_video_convert_scale_get_converter_config (GstVideoConvertScale * self,
 {
   GstVideoConvertScalePrivate *priv = PRIV (self);
   return gst_structure_copy (priv->converter_config);
+}
+
+static GstVideoConverter *
+gst_video_convert_scale_create_converter (GstVideoConvertScale * self,
+    const GstVideoInfo * in_info, const GstVideoInfo * out_info,
+    GstStructure * config)
+{
+  GstVideoConvertScaleClass *klass = GST_VIDEO_CONVERT_SCALE_GET_CLASS (self);
+  GstTaskPool *pool = NULL;
+  GstVideoConverter *converter;
+
+  /* Check if there's a global task pool set */
+  g_mutex_lock (&klass->task_pool_lock);
+  if (klass->global_task_pool) {
+    pool = gst_object_ref (klass->global_task_pool);
+  }
+  g_mutex_unlock (&klass->task_pool_lock);
+
+  if (!config && pool) {
+    config = gst_structure_new_empty ("GstVideoConverter");
+  }
+
+  if (GST_IS_SHARED_TASK_POOL (pool)) {
+    guint n_threads =
+        gst_shared_task_pool_get_max_threads (GST_SHARED_TASK_POOL (pool));
+
+    gst_structure_set_static_str (config, GST_VIDEO_CONVERTER_OPT_THREADS,
+        G_TYPE_UINT, n_threads, NULL);
+  }
+
+  /* Create converter with the task pool (or NULL if not set) */
+  converter =
+      gst_video_converter_new_with_pool (in_info, out_info, config, pool);
+
+  /* Release the task pool reference */
+  gst_clear_object (&pool);
+
+  return converter;
 }
 
 static gboolean
@@ -925,7 +1003,9 @@ gst_video_convert_scale_set_info (GstVideoFilter * filter, GstCaps * in,
         priv->n_threads, NULL);
 
   build_converter:
-    priv->convert = gst_video_converter_new (in_info, out_info, options);
+    priv->convert =
+        gst_video_convert_scale_create_converter (self, in_info, out_info,
+        options);
     if (priv->convert == NULL)
       goto no_convert;
   }
@@ -1829,7 +1909,8 @@ gst_video_convert_scale_transform_frame (GstVideoFilter * filter,
 
     gst_video_converter_free (priv->convert);
     priv->convert =
-        gst_video_converter_new (&filter->in_info, &filter->out_info, options);
+        gst_video_convert_scale_create_converter (GST_VIDEO_CONVERT_SCALE
+        (filter), &filter->in_info, &filter->out_info, options);
 
     priv->converter_config_changed = FALSE;
   }
