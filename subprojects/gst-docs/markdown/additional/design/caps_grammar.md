@@ -18,21 +18,24 @@ Original document can be found [here](https://gitlab.freedesktop.org/gstreamer/g
 ```
 CAPS = STRUCTURE [ ';' STRUCTURE ]* [';']
 ```
+- Fixed type
 
 ### STRUCTURE
 ```
 STRUCTURE = STRUCTURE_NAME [ ',' FIELD ]*
 ```
+- Fixed type
 
 ### STRUCTURE_NAME
 ```
 STRUCTURE_NAME = STRING
 ```
 
-### FIELD
+### STRUCTURE FIELD
 ```
 FIELD = FIELD_NAME '=' TYPED_VALUE
 ```
+- Fixed type
 
 ### FIELD_NAME
 ```
@@ -46,7 +49,8 @@ TYPED_VALUE = SIMPLE_VALUE
             | SET
             | ARRAY
             | RANGE
-            | TYPE_CAST
+            | STRUCTURE
+            | QUALIFIED_VALUE
 ```
 
 ### SIMPLE_VALUE
@@ -56,7 +60,12 @@ SIMPLE_VALUE = AUTO_VALUE
 AUTO_VALUE = [-+]?[0-9][0-9]*
            | [-+]?[0-9][0-9]*[.][0-9]*[eE][-+][0-9]*
            | STRING
+           | FRACTION
 ```
+
+- AUTO_VALUE type is inferred from the value itself.
+  - list of auto-value: int, float, string, fraction
+- Fixed type
 
 ### LIST
 ```
@@ -65,7 +74,7 @@ LIST = '{' TYPED_VALUE [ ',' TYPED_VALUE ]* '}'
 - Mixed types allowed
 - Unordered
 - No type constraints
-- Not a fixed type
+- *Not* a fixed type
 
 ### SET
 ```
@@ -74,33 +83,75 @@ SET = '(/set)' '{' TYPED_VALUE [ ',' TYPED_VALUE ]* '}'
 ```
 - Can be untyped or typed
 - Unordered
-- Fixed type if all inner elements are fixed
+- Fixed type
+- Unique
 
 ### ARRAY
 ```
 ARRAY = '<' TYPE TYPED_VALUE [ ',' TYPE TYPED_VALUE ]* '>'
 ```
-- Fixed type if all inner elements are fixed
+- Fixed type
 - Ordered
 
 ### RANGE
 ```
-RANGE = '[' TYPED_VALUE ',' TYPED_VALUE ']'
+   RANGE = '[' RANGE_MIN ',' RANGE_MAX [ ',' RANGE_STEP ] ']'
 ```
 - Represents inclusive range
-- Only support integer
+- *Not* a fixed type
+- RANGE_MIN and RANGE_MAX must have the same type
+- RANGE_MIN must be inferior to RANGE_MAX
+- RANGE_STEP is optional and default step value is 1.
 
-### TYPE_CAST
+### RANGE_MIN
 ```
-TYPE_CAST = '(' TYPE ')' VALUE
-          | '(' DEFAULT_TYPE ')'[LIST | ARRAY | RANGE]
-          | '(' DEFAULT_TYPE /set')'[SET]
+RANGE_MIN = RANGE_VALUE
 ```
+
+### RANGE_MAX
+```
+RANGE_MAX = RANGE_VALUE
+```
+
+### RANGE_STEP
+```
+RANGE_STEP = RANGE_VALUE
+```
+
+### RANGE_VALUE
+```
+RANGE_VALUE  = '(int)' VALUE
+            | '(int64)' VALUE
+            | '(double)' VALUE
+            | '(fraction)' VALUE
+            | [-+]?[0-9][0-9]*
+            | [-+]?[0-9][0-9]*[.][0-9]*[eE][-+][0-9]*
+            | FRACTION
+```
+
+### QUALIFIED_VALUE
+```
+QUALIFIED_VALUE = '(' TYPE ')' VALUE
+                | '(' DEFAULT_TYPE ')' LIST
+                | '(' DEFAULT_TYPE ')' ARRAY
+                | '(' DEFAULT_TYPE ')' RANGE
+                | '(' DEFAULT_TYPE ')' STRUCTURE
+                | '(' DEFAULT_TYPE / "set" ')' SET
+```
+QUALIFIED_VALUE is a value where the type is explicitly specified.
+
+### DEFAULT_TYPE
+
+```
+DEFAULT_TYPE = TYPE
+```
+ - Represents the explicit type annotation for container's elements
 
 ### VALUE
 ```
 VALUE = STRING
 ```
+- Fixed type
 
 ### STRING
 ```
@@ -108,11 +159,20 @@ STRING = ["][^"]["]
        | ['][^'][']
        | SIMPLE_STRING
 ```
+- Fixed type
 
 ### SIMPLE_STRING
 ```
 SIMPLE_STRING = [A-Za-z0-9_+-:./]+
 ```
+
+### FRACTION
+```
+FRACTION = '(' fraction ')' NUMERATOR '/' DENOMINATOR
+NUMERATOR = [0-9][0-9]*
+DENOMINATOR = [0-9][0-9]*
+```
+- Fixed type
 
 ### TYPE
 ```
@@ -121,38 +181,62 @@ TYPE = "int" | "i"
       | "double" | "d"
       | "fourcc" | "4"
       | "boolean" | "bool" | "b"
+      | "fraction"
       | GTYPE
 ```
+
+### GTYPE
+
+```
+GTYPE = SIMPLE_STRING
+```
+- Represents any custom GLib type name
+
+## Summary Table
+| Element | Mixed Types | Ordered | Unique | Fixed Type |
+|---------|-------------|---------|--------|-----------|
+| **LIST** | Yes | No | No | No |
+| **SET** | Conditional | No | Yes | Yes* |
+| **ARRAY** | No | Yes | No | Yes* |
+| **RANGE** | No | N/A | N/A | No |
+| **STRUCTURE** | Yes | N/A | N/A | Yes* |
+| **AUTO_VALUE** | N/A | N/A | N/A | mixed |
+| **FRACTION** | N/A | N/A | N/A | Yes |
+
+**Legend:**
+
+(*) = Fixed type when all its elements are fixed (or when explicitly typed)
 
 ## Canonical Examples
 
 ```
 # Basic structures
 "audio/raw"
-"audio/raw", rate=(int)44100
-"audio/raw", rate=(int)44100, signed=(boolean)true
+"audio/raw, rate=(int)44100"
+"audio/raw, rate=(int)44100, signed=(boolean)true"
 
 # Lists
-"l-structure", l-field={ (int)1, (float)2.1 }
-"l-structure", l-field=(int){ 1, 2 }
+"l-structure, l-field={ (int)1, (float)2.1 }"
+"l-structure, l-field=(int){ 1, 2 }"
 
 # Sets
-"s-structure", s-field=(/set){ (int)1, (float)2.1 }
-"s-structure", s-field=(int/set){ 1, 2, 4 }
+"s-structure, s-field=(/set){ (int)1, (float)2.1 }"
+"s-structure, s-field=(int/set){ 1, 2, 4 }"
 
 # Arrays
-"a-structure", a-field=< (int)1, (float)2.1>
-"a-structure", a-field=(float)< 1.0, 2.1>
+"a-structure, a-field=< (int)1, (float)2.1>"
+"a-structure", a-field=(float)< 1.0, 2.1>"
 
 # Ranges
-"r-structure", r-field=[1, 5]
+"r-structure, r-field=[1, 5]"
+"r-structure, r-field=[1, 5, 2]"
 
 # Complex example
-"c-structure",
+"c-structure,
     l-field=(int){ 1, 2 },
     s-field=(int/set){ 1, 2, 4 },
     a-field=(float)< 1.0, 2.1>,
     r-field=[1, 5],
-    inner-struc=(structure)[sub-struct, ss-field=1]
+    inner-struc=(structure)[sub-struct, ss-field=1]"
 
 
