@@ -381,15 +381,54 @@ the same.
  "dims=<(int[0,1], (int)[1,max])>,"
 ```
 
-This field describes the dimensions of the tensors. The outer-most dimension is
-where batch size would be specified if explicitly described. This field can be interpreted in the context of a specific tensor-id.
+This field describes the dimensions of the tensors. The outermost dimension is
+where the batch size would be specified if explicitly described. This field can be interpreted in the context of a specific tensor-id.
+The first dimension allow 0 and 1. A value of 1 is an explicit batch size
+of 1, which also means no batching is used. Here, the tensor decoder is guaranteed to receive tensors with a batch size of 1.
+A value of 0 means the batch size is dynamic and therefore can be different for each
+tensor.
 
 ```
  "dims-order"=(string)row-major,
 ```
 
 This field indicates how the tensor is stored in memory. Possible values are
-row-major and col-major.
+row-major and col-major. Typically, dims-order is an artifact of the training
+framework. For example, JAX use col-major to store its data, which result in
+tensor memory encoding to be [column major](https://en.wikipedia.org/wiki/Row-_and_column-major_order).
+
+Here's an example:
+
+YOLOv8 mask tensor logical tensor encoding:
+
+```
+[X, Y, W, H, C0, C1, ..., C79]
+```
+X, Y, W, H : Describe the object location
+C0, ..., C79: Confidence level for 80 different class of objects for the object
+located at (X, Y, W, H)
+
+**For 3 objects**, we have:
+
+| x-1 | y-1, | w-1 | h-1 | c0-1 | ... | c79-1 |
+| x-2 | y-2, | w-2 | h-2 | c0-2 | ... | c79-2 |
+| x-3 | y-3, | w-3 | h-3 | c0-3 | ... | c79-3 |
+
+Memory encoding: dims-order=(string)row-major
+In this type of encoding the logical elements properties are contiguous in memory.
+
+| x-1 | y-1 | w-1 | h-1 | c0-1 | ... | c79-1 | x-2 | y-2 | w-2 | h-2 | ... |
+c79-3 |
+
+Memory encoding: dims-order=(string)col-major
+In this type of encoding the logical elements properties of same type are contiguous in
+memory.
+
+| x-1 | x-2 | x-3 | y-1 | y-2 | y-3 | ... | c79-1 | c79-2 | c79-3 |
+
+If we draw an analogy between tensor and image, row-major is analogous to interleaved color
+components of pixels and col-major is planar color components of pixels.
+
 
 ```
  "type"={float32, uint8};
