@@ -273,7 +273,7 @@ gst_tensordecodebin_sink_event (GstPad * pad, GstObject * parent, GstEvent *
                 if (gst_pad_link (srcpad, sinkpad) != GST_PAD_LINK_OK)
                   goto fail;
 
-                gst_object_unref (srcpad);
+                gst_clear_object (&srcpad);
               } else {
                 if (!gst_ghost_pad_set_target (GST_GHOST_PAD (self->sinkpad),
                         sinkpad)) {
