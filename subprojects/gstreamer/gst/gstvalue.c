@@ -9037,6 +9037,95 @@ static GTypeFundamentalInfo _finfo = {
   0
 };
 
+static gchar *
+gst_value_serialize_shared_task_pool (const GValue * value)
+{
+  GstSharedTaskPool *pool = g_value_get_object (value);
+
+  if (pool == NULL) {
+    return NULL;
+  }
+
+  return g_strdup_printf ("%s,max_threads=%u",
+      G_OBJECT_TYPE_NAME (pool), gst_shared_task_pool_get_max_threads (pool));
+}
+
+static gboolean
+gst_value_deserialize_shared_task_pool (GValue * dest, const gchar * str)
+{
+  GstStructure *s = gst_structure_from_string (str, NULL);
+
+  if (!s) {
+    GST_WARNING ("Could not parse GstSharedTaskPool from string: '%s'", str);
+    return FALSE;
+  }
+
+  if (!gst_structure_has_name (s, "GstSharedTaskPool")) {
+    GST_WARNING
+        ("Could not parse GstSharedTaskPool from string, expected name 'GstSharedTaskPool' != '%s'",
+        gst_structure_get_name (s));
+    gst_structure_free (s);
+    return FALSE;
+  }
+
+  GstSharedTaskPool *pool = GST_SHARED_TASK_POOL (gst_shared_task_pool_new ());
+  const GValue *max_threads_v = gst_structure_get_value (s, "max_threads");
+
+  if (!max_threads_v)
+    max_threads_v = gst_structure_get_value (s, "max-threads");
+
+  if (max_threads_v) {
+    GValue max_threads_uintv = { 0, };
+
+    g_value_init (&max_threads_uintv, G_TYPE_UINT);
+
+    if (g_value_transform (max_threads_v, &max_threads_uintv)) {
+      guint max_threads = g_value_get_uint (&max_threads_uintv);
+      g_value_unset (&max_threads_uintv);
+
+      if (max_threads == 0)
+        max_threads = g_get_num_processors ();
+      gst_shared_task_pool_set_max_threads (pool, max_threads);
+    } else {
+      g_value_unset (&max_threads_uintv);
+
+      GST_WARNING ("Couldn't use `max-threads` value. Requires uint.");
+      goto fail;
+    }
+  } else if (gst_structure_n_fields (s) >= 1) {
+    GST_WARNING
+        ("Invalid serialized TaskPool '%s', only field supported is `nax-threads'",
+        str);
+
+    goto fail;
+  }
+
+  GError *error = NULL;
+  gst_task_pool_prepare (GST_TASK_POOL (pool), &error);
+  if (error) {
+    GST_WARNING ("Could not prepare pool: %s", error->message);
+    g_clear_error (&error);
+    goto fail;
+  }
+
+  gst_structure_free (s);
+  g_value_take_object (dest, pool);
+
+  return TRUE;
+
+fail:
+  gst_structure_free (s);
+  return FALSE;
+}
+
+static gboolean
+gst_value_hash_shared_task_pool (const GValue * value, guint * res)
+{
+  *res = g_direct_hash (g_value_get_object (value));
+
+  return TRUE;
+}
+
 #define FUNC_VALUE_GET_TYPE_CLASSED(type, name, csize, flags)   \
 GType _gst_ ## type ## _type = 0;                               \
                                                                 \
@@ -9269,7 +9358,7 @@ _priv_gst_value_initialize (void)
   REGISTER_SERIALIZATION_NO_COMPARE (gst_caps_features_get_type (),
       caps_features);
   REGISTER_SERIALIZATION_NO_COMPARE (G_TYPE_STRV, strv);
-
+  REGISTER_SERIALIZATION_NO_COMPARE (GST_TYPE_TASK_POOL, shared_task_pool);
   REGISTER_SERIALIZATION_COMPARE_ONLY (gst_allocation_params_get_type (),
       allocation_params);
   REGISTER_SERIALIZATION_COMPARE_ONLY (G_TYPE_OBJECT, object);

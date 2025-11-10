@@ -390,6 +390,9 @@ gst_video_convert_scale_class_init (GstVideoConvertScaleClass * klass)
    * If this is set, all instances of videoconvertscale and subclasses
    * will use this task pool for their multi-threaded operations.
    *
+   * It can be set with `global-task-pool=GstSharedTaskPool,max-thread=0` in
+   * the `gst-launch` syntax.
+   *
    * Since: 1.28
    */
   g_object_class_install_property (gobject_class, PROP_GLOBAL_TASK_POOL,
