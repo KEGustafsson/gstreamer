@@ -328,14 +328,16 @@ _request_new_pad (GstElement * element, GstPadTemplate * templ,
     return NULL;
   }
 
-  /* Set n-threads to 0 to request multi-threaded format conversion.
-     This will allow for much better performance especially with
-     larger resolutions. */
+  /* Sync converter threads property to mixer's max threads. The default
+     is 0 which assumes the number of cores which allows for much better
+     performance especially with larger resolutions. */
   GstStructure *convert_config;
   convert_config =
       gst_structure_new_static_str_empty ("GstVideoConverterConfig");
+  guint n_threads = 0;
+  g_object_get (self->real_mixer, "max-threads", &n_threads, NULL);
   gst_structure_set_static_str (convert_config, GST_VIDEO_CONVERTER_OPT_THREADS,
-      G_TYPE_UINT, 0, NULL);
+      G_TYPE_UINT, n_threads, NULL);
   g_object_set (infos->real_mixer_pad, "converter-config", convert_config,
       NULL);
   gst_structure_free (convert_config);
