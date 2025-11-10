@@ -176,21 +176,34 @@ DENOMINATOR = [0-9][0-9]*
 
 ### TYPE
 ```
-TYPE = "int" | "i"
-      | "float" | "f"
-      | "double" | "d"
-      | "fourcc" | "4"
-      | "boolean" | "bool" | "b"
+TYPE =  "buffer"
       | "fraction"
+      | "structure"
+      | "datetime"
+      | "bitmask"
+      | "flagset"
+      | "sample"
+      | "taglist"
+      | "array"
+      | "list"
+      | "set"
+      | "caps"
       | GTYPE
 ```
 
 ### GTYPE
+```
+GTYPE = "int" | "i"
+      | "uint" | "u"
+      | "float" | "f"
+      | "double" | "d"
+      | "boolean" | "bool" | "b"
+      | "string" | "str" | "s"
+      | "date"
+      | "gdatetime"
+      | "type"
+```
 
-```
-GTYPE = SIMPLE_STRING
-```
-- Represents any custom GLib type name
 
 ## Summary Table
 | Element | Mixed Types | Ordered | Unique | Fixed Type |
@@ -208,35 +221,44 @@ GTYPE = SIMPLE_STRING
 (*) = Fixed type when all its elements are fixed (or when explicitly typed)
 
 ## Canonical Examples
-
-```
 # Basic structures
+```
 "audio/raw"
 "audio/raw, rate=(int)44100"
 "audio/raw, rate=(int)44100, signed=(boolean)true"
 
+```
 # Lists
+```
 "l-structure, l-field={ (int)1, (float)2.1 }"
 "l-structure, l-field=(int){ 1, 2 }"
+```
 
 # Sets
+```
 "s-structure, s-field=(/set){ (int)1, (float)2.1 }"
 "s-structure, s-field=(int/set){ 1, 2, 4 }"
+```
 
 # Arrays
+```
 "a-structure, a-field=< (int)1, (float)2.1>"
 "a-structure", a-field=(float)< 1.0, 2.1>"
+```
 
 # Ranges
+```
 "r-structure, r-field=[1, 5]"
 "r-structure, r-field=[1, 5, 2]"
+```
 
 # Complex example
+```
 "c-structure,
     l-field=(int){ 1, 2 },
     s-field=(int/set){ 1, 2, 4 },
     a-field=(float)< 1.0, 2.1>,
     r-field=[1, 5],
     inner-struc=(structure)[sub-struct, ss-field=1]"
-
+```
 
