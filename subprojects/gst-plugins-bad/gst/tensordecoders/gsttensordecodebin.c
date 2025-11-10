@@ -1,5 +1,5 @@
 /* GStreamer object detection overlay
- * Copyright (C) <2024> Collabora Ltd.
+ * Copyright (C) <2024, 2025> Collabora Ltd.
  *  @author: Daniel Morin <daniel.morin@collabora.com>
  *
  * gsttensordecodebins.c

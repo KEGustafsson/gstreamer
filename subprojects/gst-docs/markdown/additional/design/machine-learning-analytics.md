@@ -266,7 +266,7 @@ In this mode, the tensor is attached to the buffer (the media) on which the anal
 
 ### Pre/Post Processing Negotiation
 
-Allowing the negotiation of required analysis pre/post-processing and automatically injecting the required elements to enable their performance would be very valuable and minimize the effort of porting an analytics pipeline between different platforms and making use of available acceleration. Tensor-decoders bin, auto-plugging of pre-processing (considering available acceleration), auto-plugging of inference element (optimized for the platform), post-processing, tensor-decoder bin selecting required tensor-decoders potentially from multiple functionally equivalent, but more adapted to the platform, are all aspects to consider when designing negotiation involved in an analytics pipeline.
+Allowing the negotiation of required analysis pre/post-processing and automatically injecting the required elements to enable their processing would be very valuable and minimize the effort of porting an analytics pipeline between different platforms and making use of available acceleration. Tensor-decoders bin, auto-plugging of pre-processing (considering available acceleration), auto-plugging of inference element (optimized for the platform), post-processing, tensor-decoder bin selecting required tensor-decoders potentially from multiple functionally equivalent, but more adapted to the platform, are all aspects to consider when designing negotiation involved in an analytics pipeline.
 
 #### Tensor Decoder Negotiation
 
@@ -295,10 +295,10 @@ Example 3: Tensor decoders auto-plugging
 ```
 
 #### Tensor Capabilities Anatomy
-Tensor capabilities are describing the capability of an element to produce
-tensors and capabilities of element to use a tensor.
+Tensor capabilities are describing the capabilities of elements that produce
+or can use a specific tensor.
 
-Example of tensor capability. Capitalized words are placeholder.
+Example of tensor capability. Capitalized words are placeholders.
 ```
 video/x-raw,
   width=1920,
@@ -321,19 +321,19 @@ video/x-raw,
       }
 }
 ```
-When an element can produce a tensor will add or append to `tensors` field. This
-field describe the tensor(s) that will be attached to the media buffer. Also
+When an element can produce a tensor, it will add or append to the `tensors` field. This
+field describes the tensor(s) that will be attached to the media buffer. Also
 note the media can be of any type: `audio/x-raw` `text/x-raw`. It's more common
-to have a raw media, but there not limitation on the media type.
+to have a raw media, but there is no limitation on the media type.
 
 Tensor capability explained line by line.
 
 ```
   tensors=(structure)[
 ```
-This is the top-level tensor caps constrain. By having all tensor capabilities
-that one field it limit negotiation complexity impact on other element that are
-not handling tensors to only one field. Also it allow generic element to know in
+This is the top-level tensor caps constraint. By having all tensor capabilities
+in one single field, negotiation complexity and impact on other element that are
+not handling tensors is limited. Also it allows generic elements to know in
 which field to look for tensor capability description. For example inference
 element are very generic and need to know if upstream already produced tensors.
 Without this top-level tensor caps constrain, generic element would have to
@@ -343,7 +343,7 @@ description.
 ```
  tensorgroups,
 ```
-Simply the name of the structure that is required. This level contain tensor
+Simply the name of the structure that is required. This level contains tensor
 groups.
 
 ```
@@ -351,22 +351,20 @@ groups.
 ```
 
 `TENSOR_GROUP_ID` is a placeholder that would be replaced with a specific tensor
-group id from the tensor registry. This level describe tensors that are related.
-For example ssd produce 4 tensors that need to be interpreted together during
-tensor decoding. We use a GstSet because their is no enforced order but also it
-is a fixed container.
+group id from the tensor registry. This level describes tensors that are related.
+For example ssd models produce 4 tensors that need to be interpreted together during
+tensor decoding. We use a `GstSet` because the order is irrelevant and a fixed value is required.
 
 ```
  "(GstCaps)["
 ```
-This level use GstCaps to allow tensor decoder to describe they can receive
-tensor that follow multiple patterns.
+This level uses `GstCaps` to allow the tensor decoder to describe one or more shapes of tensors that it can accept.
 
 ```
  "tensor/strided,"
 ```
-This indicate the tensor is dense, it's mainly present to indicate the tensor is
-not sparse. A sparse tensor will require additional handling at tensor decoder.
+This indicates the tensor is dense. It's mainly present to indicate the tensor is
+not sparse. A sparse tensor will require additional handling at the tensor decoder.
 
 
 ```
@@ -376,28 +374,27 @@ not sparse. A sparse tensor will require additional handling at tensor decoder.
 TENSOR_ID is a placeholder that would have the value of a specific tensor-id
 from the tensor-id registry. A tensor-id identify an tensor encoding. Tensor
 encoding can present some flexibility that is described by other tensor caps
-parameters like dims, datatype and dims-order, but the encoding pattern remain
+parameters like dims, datatype and dims-order, but the encoding pattern remains
 the same.
 
 ```
  "dims=<(int[0,1], (int)[1,max])>,"
 ```
 
-This field describe the dimensions of the tensors. The outer-most dimension is
-where batch size would be specified if explicitly described. Will be able to
-interpret this field in the context of a specific tensor-id.
+This field describes the dimensions of the tensors. The outer-most dimension is
+where batch size would be specified if explicitly described. This field can be interpreted in the context of a specific tensor-id.
 
 ```
  "dims-order"=(string)row-major,
 ```
 
-This field indicate how the tensor is stored in memory. Possible value a are
+This field indicates how the tensor is stored in memory. Possible values are
 row-major and col-major.
 
 ```
  "type"={float32, uint8};
 ```
-This field indicate the datatype of the tensor.
+This field indicates the datatype of the tensor.
 
 ```
  "tensor/strided,"
@@ -407,7 +404,7 @@ This field indicate the datatype of the tensor.
    "type={float32, uint8}"
 ```
 
-This is a alternative description of the tensor where the dims is different.
+This is a alternative description of the tensor where the dims field is different.
 In this case a batch of 1 is implicit.
 
 Cascaded inferences:
@@ -421,8 +418,8 @@ both inferences.
 Selecting a tensor decoder:
 
 A subset operation between upstream tensor caps and tensor decoder caps is
-performed and if the upstream tensor caps is a subset, the tensor decoder is
-selected. Inference element produce fully constrained (fixed) tensor caps.
+performed and if the upstream tensor caps is a subset, then the tensor decoder can be
+selected. Inference elements produce fully constrained (fixed) tensor caps.
 
 ### Inference Sinkpad(s) Capabilities
 Sinkpad capability, before been constrained based on model, can be any
