@@ -23,7 +23,7 @@ GstCheckABIStruct list[] = {
   {"GstAudioBaseSrc", sizeof (GstAudioBaseSrc), 492},
   {"GstRTPBaseAudioPayloadClass", sizeof (GstRTPBaseAudioPayloadClass), 304},
   {"GstRTPBaseAudioPayload", sizeof (GstRTPBaseAudioPayload), 420},
-  {"GstRTPBaseDepayloadClass", sizeof (GstRTPBaseDepayloadClass), 280},
+  {"GstRTPBaseDepayloadClass", sizeof (GstRTPBaseDepayloadClass), 284},
   {"GstRTPBaseDepayload", sizeof (GstRTPBaseDepayload), 304},
   {"GstRTPBasePayloadClass", sizeof (GstRTPBasePayloadClass), 288},
   {"GstRTPBasePayload", sizeof (GstRTPBasePayload), 380},
