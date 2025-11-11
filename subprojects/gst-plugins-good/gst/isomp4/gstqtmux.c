@@ -1158,38 +1158,43 @@ gst_qt_mux_prepare_parse_ac3_frame (GstQTMuxPad * qtpad, GstBuffer * buf,
 
   if (off != -1) {
     GstBitReader bits;
-    guint8 fscod, frmsizcod, bsid, bsmod, acmod, lfe_on;
+    guint8 fscod = 0, frmsizcod = 0, bsid = 0, bsmod = 0, acmod = 0, lfe_on = 0;
+    gboolean success = TRUE;
 
     GST_DEBUG_OBJECT (qtpad, "Found ac3 sync point at offset: %u", off);
 
     gst_bit_reader_init (&bits, map.data, map.size);
 
     /* off + sync + crc */
-    gst_bit_reader_skip_unchecked (&bits, off * 8 + 16 + 16);
+    success &= gst_bit_reader_skip (&bits, off * 8 + 16 + 16);
 
-    fscod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 2);
-    frmsizcod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 6);
-    bsid = gst_bit_reader_get_bits_uint8_unchecked (&bits, 5);
-    bsmod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 3);
-    acmod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 3);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &fscod, 2);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &frmsizcod, 6);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &bsid, 5);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &bsmod, 3);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &acmod, 3);
 
     if ((acmod & 0x1) && (acmod != 0x1))        /* 3 front channels */
-      gst_bit_reader_skip_unchecked (&bits, 2);
+      success &= gst_bit_reader_skip (&bits, 2);
     if ((acmod & 0x4))          /* if a surround channel exists */
-      gst_bit_reader_skip_unchecked (&bits, 2);
+      success &= gst_bit_reader_skip (&bits, 2);
     if (acmod == 0x2)           /* if in 2/0 mode */
-      gst_bit_reader_skip_unchecked (&bits, 2);
+      success &= gst_bit_reader_skip (&bits, 2);
 
-    lfe_on = gst_bit_reader_get_bits_uint8_unchecked (&bits, 1);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &lfe_on, 1);
 
-    gst_qt_mux_pad_add_ac3_extension (qtmux, qtpad, fscod, frmsizcod, bsid,
-        bsmod, acmod, lfe_on);
+    if (success) {
+      gst_qt_mux_pad_add_ac3_extension (qtmux, qtpad, fscod, frmsizcod, bsid,
+          bsmod, acmod, lfe_on);
 
-    /* AC-3 spec says that those values should be constant for the
-     * whole stream when muxed in mp4. We trust the input follows it */
-    GST_DEBUG_OBJECT (qtpad, "Data parsed, removing "
-        "prepare buffer function");
-    qtpad->prepare_buf_func = NULL;
+      /* AC-3 spec says that those values should be constant for the
+       * whole stream when muxed in mp4. We trust the input follows it */
+      GST_DEBUG_OBJECT (qtpad, "Data parsed, removing "
+          "prepare buffer function");
+      qtpad->prepare_buf_func = NULL;
+    } else {
+      GST_WARNING_OBJECT (qtpad, "Failed to parse AC3 bitstream");
+    }
   }
 
 done:
@@ -1528,7 +1533,7 @@ gst_qtmux_parse_eac3_bsi_bitstream (EAC3BitstreamInfo * info,
   guint8 addbsie = 0;
   success &= gst_bit_reader_get_bits_uint8 (bits, &addbsie, 1);
   if (addbsie) {
-    guint8 addbsil;
+    guint8 addbsil = 0;
     success &= gst_bit_reader_get_bits_uint8 (bits, &addbsil, 6);
     guint32 addbsi_bits = (addbsil + 1) * 8;
     success &= gst_bit_reader_skip (bits, addbsi_bits); /* skip addbsi */
