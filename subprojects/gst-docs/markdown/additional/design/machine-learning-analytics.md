@@ -319,6 +319,7 @@ video/x-raw,
             "dims-order"=(string)row-major,
             "type={float32, uint8}"
       }
+  ]
 }
 ```
 When an element can produce a tensor, it will add or append to the `tensors` field. This
@@ -332,13 +333,77 @@ Tensor capability explained line by line.
   tensors=(structure)[
 ```
 This is the top-level tensor caps constraint. By having all tensor capabilities
-in one single field, negotiation complexity and impact on other element that are
-not handling tensors is limited. Also it allows generic elements to know in
-which field to look for tensor capability description. For example inference
-element are very generic and need to know if upstream already produced tensors.
-Without this top-level tensor caps constrain, generic element would have to
-inspect all fields and try to identify if the field contain a tensor capability
-description.
+in a single field, negotiation complexity and impact on other elements that are
+not handling tensors is limited. Additionally, it allows inference elements to know
+which field contains the tensor capability description. Inference
+elements are generic and don't know about tensor-group-id or tensor-id other
+than the one from the model they are loading. Without this top-level tensor caps constraint,
+generic elements would have to inspect all fields and try to identify if a
+field contains a tensor capability description. The first inference element in
+the pipeline needs to remove the tensor capabilities from the
+overall capabilities when transforming srcpad capabilities to sinkpad
+capabilities to avoid propagating tensor capabilities upstream from the first
+inference element. To accomplish this task, it needs to be able to recognize tensor
+capabilities from the overall capabilities.
+
+Capabilities without top-level `tensors` field:
+```
+video/x-raw,
+  ...
+  "ssd-mobilenet-v1-variant-1-out" = (/set) {
+    "(GstCaps)["
+      "tensor/strided,"
+        "tensor-id"=TENSOR_ID,
+        "dims=<(int[0,1], (int)[1,max])>,"
+        "dims-order"=(string)row-major,
+        "type"={float32, uint8};
+      "tensor/strided,"
+        "tensor-id"=TENSOR_ID,
+        "dims=<(int)[1, max]>",
+        "dims-order"=(string)row-major,
+        "type"={float32, uint8}
+  },
+  "classification-generic-out" = (/set) {
+    "(GstCaps)["
+      "tensor/strided,"
+        "tensor-id"=TENSOR_ID,
+        "dims=<(int[0,1], (int)[1,max])>,"
+        "dims-order"=(string)row-major,
+        "type"={float32, uint8};
+      "tensor/strided,"
+        "tensor-id"=TENSOR_ID,
+        "dims=<(int)[1, max]>",
+        "dims-order"=(string)row-major,
+        "type"={float32, uint8}
+  }
+}
+```
+
+and the following pipeline:
+
+```
+... ! inference name=i1 model-file=./ssd-model.onnx
+    ! inference name=i2 model-file=./mobilenet.onnx ! ...
+```
+
+The tensor capability `ssd-mobilenet-v1-variant-1-out` is added by `i1`, and
+`classification-generic-out` is added by `i2`. Since inference `i1` is the
+first inference element in the pipeline, during negotiation, it must
+ensure that no tensor capabilities are propagated upstream
+from itself. Without the top-level `tensors` field, `i1` would need to know that
+`classification-generic-out` is a tensor capability. However, since it doesn't know
+about the tensor-group-id `classification-generic-out`, it would have to inspect the
+value of this field to determine if it's a tensor capability. Additionally, `i1` needs
+to identify that it is the most upstream element in the pipeline. To achieve
+this, it must verify if there are tensor capabilities on its sinkpad without knowing
+about any specific tensor-group-id or tensor-id. With the assurance that
+all tensor capabilities are within the `tensors` field, `i1` and `i2` can simply
+verify if `tensors` is present in the upstream capabilities. If `i1` is first, it
+removes the `tensors` field before intersecting its srcpad capabilities with its sinkpad
+capabilities. In the future, other elements like tensor batch splitting, which
+is generic, as they don't need to know about tensor-group-id or tensor-id,
+will need to be able to identify tensor capabilities from the overall
+capabilities without knowing any specific tensor-group-id or tensor-id.
 
 ```
  tensorgroups,
