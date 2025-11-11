@@ -67,7 +67,8 @@ typedef enum _LaunchExitCode
   LEC_STATE_CHANGE_FAILURE = -1,
   LEC_NO_ERROR = 0,
   LEC_ERROR,
-  LEC_INTERRUPT
+  LEC_INTERRUPT,
+  LEC_UNSUPPORTED = 69          /* Format/codec not supported or element rejects caps (EX_UNAVAILABLE) */
 } LaunchExitCode;
 
 static GMainLoop *loop = NULL;
@@ -367,6 +368,55 @@ print_error_message (GstMessage * msg)
 
   g_clear_error (&err);
   g_free (debug);
+}
+
+static LaunchExitCode
+get_exit_code_for_flow_error (GstMessage * msg)
+{
+  const GstStructure *details;
+  gint flow_return;
+  GError *err = NULL;
+  LaunchExitCode exit_code = LEC_ERROR;
+
+  /* Parse the error to get domain and code */
+  gst_message_parse_error (msg, &err, NULL);
+
+  /* Check for missing plugin or codec errors first */
+  if (err) {
+    if (err->domain == GST_STREAM_ERROR) {
+      if (err->code == GST_STREAM_ERROR_CODEC_NOT_FOUND ||
+          err->code == GST_STREAM_ERROR_NOT_IMPLEMENTED) {
+        exit_code = LEC_UNSUPPORTED;
+        goto beach;
+      }
+    } else if (err->domain == GST_CORE_ERROR) {
+      if (err->code == GST_CORE_ERROR_MISSING_PLUGIN) {
+        exit_code = LEC_UNSUPPORTED;
+        goto beach;
+      }
+    }
+  }
+
+  /* Check if the error message has a flow-return field in its details */
+  details = gst_message_get_details (msg);
+
+  if (details == NULL
+      || !gst_structure_get_int (details, "flow-return", &flow_return)) {
+    goto beach;
+  }
+
+  /* Check for specific flow return values */
+  if (flow_return == GST_FLOW_NOT_NEGOTIATED) {
+    if (err && err->domain == GST_STREAM_ERROR) {
+      exit_code = LEC_UNSUPPORTED;
+    }
+  }
+
+beach:
+  if (err)
+    g_error_free (err);
+
+  return exit_code;
 }
 
 static void
@@ -1005,8 +1055,8 @@ bus_sync_handler (GstBus * bus, GstMessage * message, gpointer data)
         PRINT (_("An error happened while waiting for EOS\n"));
       }
 
-      /* we have an error */
-      last_launch_code = LEC_ERROR;
+      /* we have an error - check if it's a specific flow error */
+      last_launch_code = get_exit_code_for_flow_error (message);
       g_main_loop_quit (loop);
       break;
     }
