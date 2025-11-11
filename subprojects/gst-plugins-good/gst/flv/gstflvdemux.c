@@ -36,7 +36,6 @@
 
 #include "gstflvelements.h"
 #include "gstflvdemux.h"
-#include "gstflvmux.h"
 
 #include <math.h>
 #include <string.h>
@@ -1472,20 +1471,14 @@ _get_codec_tag (GstByteReader * reader, guint32 * codec_tag)
   if (gst_byte_reader_get_uint32_le (reader, &codec_fourcc)) {
     ret = TRUE;
     switch (codec_fourcc) {
-      case GST_MAKE_FOURCC ('m', 'p', '4', 'a'):
+      case AAC_FOURCC:
         *codec_tag = AAC;
         break;
-      case GST_MAKE_FOURCC ('.', 'm', 'p', '3'):
+      case MP3_FOURCC:
         *codec_tag = MP3;
         break;
-      case GST_MAKE_FOURCC ('a', 'v', 'c', '1'):
-        *codec_tag = ENHANCED_H264_AVC1;
-        break;
-      case GST_MAKE_FOURCC ('h', 'v', 'c', '1'):
-        *codec_tag = ENHANCED_H265_HVC1;
-        break;
       default:
-        *codec_tag = FOURCC_INVALID;
+        *codec_tag = codec_fourcc;
         break;
     }
   }
@@ -1576,7 +1569,9 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
   if (codec_tag == EXTENDED_AUDIO_HEADER) {
     GstEFlvAudioPacketType audio_packet_type = flags & 0x0f;    // byte boundary
     GstEFlvAvMultiTrackType multitrack_type;
+    gboolean is_multitrack = FALSE;
 
+    enhanced = TRUE;
     while (audio_packet_type == MODEX) {
       guint32 mod_ex_data_size = 0;
       guint8 size = 0;
@@ -1621,7 +1616,7 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
 
     if (audio_packet_type == MULTITRACK) {
       guint8 types;
-      enhanced = TRUE;
+      is_multitrack = TRUE;
 
       if (!gst_byte_reader_get_uint8 (&reader, &types)) {
         GST_ERROR_OBJECT (demux, "failed to parse types");
@@ -1630,7 +1625,14 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
 
       multitrack_type = types & 0xf0;
       audio_packet_type = types & 0x0f;
+    } else {
+      if (!_get_codec_tag (&reader, &codec_tag)) {
+        GST_ERROR_OBJECT (demux, "failed to parse codec fourcc");
+        goto beach;
+      }
+    }
 
+    if (is_multitrack) {
       if (multitrack_type != MANYTRACKS_MANYCODECS) {
         if (!_get_codec_tag (&reader, &codec_tag)) {
           GST_ERROR_OBJECT (demux, "failed to parse codec fourcc");
@@ -1653,52 +1655,45 @@ gst_flv_demux_parse_tag_audio (GstFlvDemux * demux, GstBuffer * buffer)
             "handling only AvMultitrackType.OneTrack currently");
         goto beach;
       }
+    }
 
-      if (audio_packet_type == MULTICHANNELCONFIG) {
-        guint8 channel_order = 0;
-        guint8 channel_cnt = 0;
+    if (audio_packet_type == MULTICHANNELCONFIG) {
+      guint8 channel_order = 0;
+      guint8 channel_cnt = 0;
 
-        if (!gst_byte_reader_get_uint8 (&reader, &channel_order)) {
-          GST_ERROR_OBJECT (demux, "failed to parse channel order");
-          goto beach;
-        }
-
-        if (!gst_byte_reader_get_uint8 (&reader, &channel_cnt)) {
-          GST_ERROR_OBJECT (demux, "failed to parse channel count");
-          goto beach;
-        }
-
-        if (channel_order == CUSTOM_CH_ORDER) {
-          /* FIXME: save the channel order */
-          if (!gst_byte_reader_skip (&reader, 1)) {
-            GST_ERROR_OBJECT (demux,
-                "Failed to skip custom channel order byte");
-            goto beach;
-          }
-        } else if (channel_order == NATIVE_CH_ORDER) {
-          /* FIXME: get channels from the index */
-          if (!gst_byte_reader_skip (&reader, 3)) {
-            GST_ERROR_OBJECT (demux,
-                "Failed to skip native channel order bytes");
-            goto beach;
-          }
-        }
-      }
-
-      if (audio_packet_type == SEQUENCE_START) {
-        is_header = TRUE;
-      }
-
-      if (audio_packet_type == SEQUENCE_END) {
-        GST_INFO_OBJECT (demux, "received sequence end");
-        ret = GST_FLOW_EOS;
+      if (!gst_byte_reader_get_uint8 (&reader, &channel_order)) {
+        GST_ERROR_OBJECT (demux, "failed to parse channel order");
         goto beach;
       }
-    } else {
-      if (!_get_codec_tag (&reader, &codec_tag)) {
-        GST_ERROR_OBJECT (demux, "failed to parse codec fourcc");
+
+      if (!gst_byte_reader_get_uint8 (&reader, &channel_cnt)) {
+        GST_ERROR_OBJECT (demux, "failed to parse channel count");
         goto beach;
       }
+
+      if (channel_order == CUSTOM_CH_ORDER) {
+        /* FIXME: save the channel order */
+        if (!gst_byte_reader_skip (&reader, 1)) {
+          GST_ERROR_OBJECT (demux, "Failed to skip custom channel order byte");
+          goto beach;
+        }
+      } else if (channel_order == NATIVE_CH_ORDER) {
+        /* FIXME: get channels from the index */
+        if (!gst_byte_reader_skip (&reader, 3)) {
+          GST_ERROR_OBJECT (demux, "Failed to skip native channel order bytes");
+          goto beach;
+        }
+      }
+    }
+
+    if (audio_packet_type == SEQUENCE_START) {
+      is_header = TRUE;
+    }
+
+    if (audio_packet_type == SEQUENCE_END) {
+      GST_INFO_OBJECT (demux, "received sequence end");
+      ret = GST_FLOW_EOS;
+      goto beach;
     }
 
     /* header starts after 4 bytes of timestamp and 3 bytes of stream id
@@ -2036,7 +2031,7 @@ gst_flv_demux_video_negotiate (GstFlvDemux * demux, guint32 codec_tag,
     case VP6_ALPHA:
       caps = gst_caps_new_empty_simple ("video/x-vp6-alpha");
       break;
-    case ENHANCED_H264_AVC1:
+    case H264_AVC1_FOURCC:
     case H264_AVC1:
       if (!track->codec_data) {
         GST_DEBUG_OBJECT (demux, "don't have h264 codec data yet");
@@ -2060,7 +2055,7 @@ gst_flv_demux_video_negotiate (GstFlvDemux * demux, guint32 codec_tag,
           "systemstream", G_TYPE_BOOLEAN, FALSE, NULL);
       break;
     case FFMPEG_H265_HVC1:
-    case ENHANCED_H265_HVC1:
+    case H265_HVC1_FOURCC:
       if (!track->codec_data) {
         GST_DEBUG_OBJECT (demux, "don't have h265 codec data yet");
         ret = TRUE;
@@ -2435,8 +2430,7 @@ gst_flv_demux_parse_tag_video (GstFlvDemux * demux, GstBuffer * buffer)
 
     /* Handle composition time for CODED_FRAMES */
     if (packet_type == FLV_VIDEO_PACKET_TYPE_CODED_FRAMES
-        && (codec_tag == ENHANCED_H265_HVC1
-            || codec_tag == ENHANCED_H264_AVC1)) {
+        && (codec_tag == H265_HVC1_FOURCC || codec_tag == H264_AVC1_FOURCC)) {
       guint32 read_cts = 0;
       if (!gst_byte_reader_get_uint24_be (&reader, &read_cts)) {
         GST_ERROR_OBJECT (demux, "failed to parse cts");

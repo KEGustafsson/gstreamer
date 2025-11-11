@@ -78,31 +78,76 @@ static GstStaticPadTemplate src_templ = GST_STATIC_PAD_TEMPLATE ("src",
 static GstStaticPadTemplate videosink_templ = GST_STATIC_PAD_TEMPLATE ("video",
     GST_PAD_SINK,
     GST_PAD_REQUEST,
-    GST_STATIC_CAPS ("video/x-flash-video; "
-        "video/x-flash-screen; "
-        "video/x-vp6-flash; " "video/x-vp6-alpha; "
-        "video/x-h264, stream-format=avc;")
+    GST_STATIC_CAPS (LEGACY_FLV_VIDEO_CAPS)
     );
 
 static GstStaticPadTemplate audiosink_templ = GST_STATIC_PAD_TEMPLATE ("audio",
     GST_PAD_SINK,
     GST_PAD_REQUEST,
-    GST_STATIC_CAPS
-    ("audio/x-adpcm, layout = (string) swf, channels = (int) { 1, 2 }, rate = (int) { 5512, 11025, 22050, 44100 }; "
-        "audio/mpeg, mpegversion = (int) 1, layer = (int) 3, channels = (int) { 1, 2 }, rate = (int) { 5512, 8000, 11025, 22050, 44100 }, parsed = (boolean) TRUE; "
-        "audio/mpeg, mpegversion = (int) { 4, 2 }, stream-format = (string) raw; "
-        "audio/x-nellymoser, channels = (int) { 1, 2 }, rate = (int) { 5512, 8000, 11025, 16000, 22050, 44100 }; "
-        "audio/x-raw, format = (string) { U8, S16LE}, layout = (string) interleaved, channels = (int) { 1, 2 }, rate = (int) { 5512, 11025, 22050, 44100 }; "
-        "audio/x-alaw, channels = (int) { 1, 2 }, rate = (int) 8000; "
-        "audio/x-mulaw, channels = (int) { 1, 2 }, rate = (int) 8000; "
-        "audio/x-speex, channels = (int) 1, rate = (int) 16000;")
+    GST_STATIC_CAPS (LEGACY_FLV_AUDIO_CAPS)
     );
 
 G_DEFINE_TYPE (GstFlvMuxPad, gst_flv_mux_pad, GST_TYPE_AGGREGATOR_PAD);
 
+/* GstChildProxy implementation */
+static GObject *
+gst_eflv_mux_child_proxy_get_child_by_index (GstChildProxy * child_proxy,
+    guint index)
+{
+  GstFlvMux *flv_mux = (GstFlvMux *) (child_proxy);
+  GObject *obj = NULL;
+
+  GST_OBJECT_LOCK (flv_mux);
+  obj = g_list_nth_data (GST_ELEMENT_CAST (flv_mux)->sinkpads, index);
+  if (obj)
+    gst_object_ref (obj);
+  GST_OBJECT_UNLOCK (flv_mux);
+
+  return obj;
+}
+
+static guint
+gst_eflv_mux_child_proxy_get_children_count (GstChildProxy * child_proxy)
+{
+  guint count = 0;
+  GstFlvMux *flv_mux = (GstFlvMux *) (child_proxy);
+
+  GST_OBJECT_LOCK (flv_mux);
+  count = GST_ELEMENT_CAST (flv_mux)->numsinkpads;
+  GST_OBJECT_UNLOCK (flv_mux);
+  GST_INFO_OBJECT (flv_mux, "Children Count: %d", count);
+
+  return count;
+}
+
+static void
+gst_eflv_mux_child_proxy_init (gpointer g_iface, gpointer iface_data)
+{
+  GstChildProxyInterface *iface = g_iface;
+
+  iface->get_child_by_index = gst_eflv_mux_child_proxy_get_child_by_index;
+  iface->get_children_count = gst_eflv_mux_child_proxy_get_children_count;
+}
+
+static void
+_do_init_type (GType type)
+{
+  static const GInterfaceInfo child_proxy_info = {
+    gst_eflv_mux_child_proxy_init, NULL, NULL
+  };
+
+  static const GInterfaceInfo tagsetter_info = {
+    NULL, NULL, NULL
+  };
+
+  g_type_add_interface_static (type, GST_TYPE_CHILD_PROXY, &child_proxy_info);
+  g_type_add_interface_static (type, GST_TYPE_TAG_SETTER, &tagsetter_info);
+
+}
+
 #define gst_flv_mux_parent_class parent_class
 G_DEFINE_TYPE_WITH_CODE (GstFlvMux, gst_flv_mux, GST_TYPE_AGGREGATOR,
-    G_IMPLEMENT_INTERFACE (GST_TYPE_TAG_SETTER, NULL));
+    _do_init_type (g_define_type_id));
 GST_ELEMENT_REGISTER_DEFINE_WITH_CODE (flvmux, "flvmux",
     GST_RANK_PRIMARY, GST_TYPE_FLV_MUX, flv_element_init (plugin));
 
@@ -509,11 +554,9 @@ gst_flv_mux_video_pad_setcaps (GstFlvMuxPad * pad, GstCaps * caps)
   } else if (strcmp (gst_structure_get_name (s), "video/x-vp6-alpha") == 0) {
     pad->codec = VP6_ALPHA;
   } else if (strcmp (gst_structure_get_name (s), "video/x-h264") == 0) {
-    // TODO: needs some isAvcEnhanced? detection
-    pad->codec = H264_AVC1;
-    pad->codec_fourcc = ENHANCED_H264_AVC1;
+    pad->codec = pad->is_eflv ? H264_AVC1_FOURCC : H264_AVC1;
   } else if (strcmp (gst_structure_get_name (s), "video/x-h265") == 0) {
-    pad->codec = pad->codec_fourcc = ENHANCED_H265_HVC1;
+    pad->codec = H265_HVC1_FOURCC;
   } else {
     ret = FALSE;
   }
@@ -597,20 +640,18 @@ gst_flv_mux_audio_pad_setcaps (GstFlvMuxPad * pad, GstCaps * caps)
       if (mpegversion == 1) {
         gint layer;
 
-        pad->codec_fourcc = GST_STR_FOURCC (".mp3");
         if (gst_structure_get_int (s, "layer", &layer) && layer == 3) {
           gint rate;
 
           if (gst_structure_get_int (s, "rate", &rate) && rate == 8000)
-            pad->codec = MP3_8K;
+            pad->codec = pad->is_eflv ? MP3_FOURCC : MP3_8K;
           else
-            pad->codec = MP3;
+            pad->codec = pad->is_eflv ? MP3_FOURCC : MP3;
         } else {
           ret = FALSE;
         }
       } else if (mpegversion == 4 || mpegversion == 2) {
-        pad->codec_fourcc = GST_STR_FOURCC ("mp4a");
-        pad->codec = AAC;
+        pad->codec = pad->is_eflv ? AAC_FOURCC : AAC;
       } else {
         ret = FALSE;
       }
@@ -658,7 +699,7 @@ gst_flv_mux_audio_pad_setcaps (GstFlvMuxPad * pad, GstCaps * caps)
   if (ret) {
     gint rate, channels;
 
-    if (pad->codec == AAC)
+    if (pad->codec == AAC || pad->codec == AAC_FOURCC)
       pad->rate = 3;
     else if (gst_structure_get_int (s, "rate", &rate)) {
       switch (rate) {
@@ -713,6 +754,7 @@ gst_flv_mux_audio_pad_setcaps (GstFlvMuxPad * pad, GstCaps * caps)
         pad->channels = 0;
         break;
       case AAC:
+      case AAC_FOURCC:
         pad->channels = 1;
         break;
       default:
@@ -795,7 +837,7 @@ gst_flv_mux_reset_pad (GstFlvMuxPad * pad)
   pad->info_changed = FALSE;
   pad->drop_deltas = FALSE;
   pad->track_id = -1;
-  pad->codec_fourcc = 0;
+  pad->is_eflv = FALSE;
 
   gst_flv_mux_pad_flush (GST_AGGREGATOR_PAD_CAST (pad), NULL);
 }
@@ -853,7 +895,8 @@ gst_flv_mux_create_new_pad (GstAggregator * agg,
       // use the pad index as the track id
       pad->track_id = g_ascii_strtoll (pad_name + len, NULL, 10);
 
-      GST_TRACE_OBJECT (mux, "enhanced FLV, track id %d", pad->track_id);
+      GST_TRACE_OBJECT (mux, "multitrack enhanced FLV, track id %d",
+          pad->track_id);
 
       if (pad->track_id >= MAX_TRACKS) {
         GST_WARNING_OBJECT (mux, "invalid track id %d, not adding",
@@ -862,8 +905,9 @@ gst_flv_mux_create_new_pad (GstAggregator * agg,
         g_free (pad_name);
         return NULL;
       }
+      pad->is_eflv = TRUE;
     } else {
-      GST_TRACE_OBJECT (mux, "legacy FLV; no track id");
+      GST_TRACE_OBJECT (mux, "non multitrack pad; no track id");
       pad->track_id = -1;
     }
 
@@ -881,7 +925,8 @@ gst_flv_mux_create_new_pad (GstAggregator * agg,
       // use the pad index as the track id
       pad->track_id = g_ascii_strtoll (pad_name + len, NULL, 10);
 
-      GST_TRACE_OBJECT (mux, "enhanced FLV, track id %d", pad->track_id);
+      GST_TRACE_OBJECT (mux, "multitrack enhanced FLV, track id %d",
+          pad->track_id);
 
       if (pad->track_id >= MAX_TRACKS) {
         GST_WARNING_OBJECT (mux, "invalid track id %d, not adding",
@@ -890,8 +935,9 @@ gst_flv_mux_create_new_pad (GstAggregator * agg,
         g_free (pad_name);
         return NULL;
       }
+      pad->is_eflv = TRUE;
     } else {
-      GST_TRACE_OBJECT (mux, "legacy FLV; no track id");
+      GST_TRACE_OBJECT (mux, "non multitrack pad; no track id");
       pad->track_id = -1;
     }
 
@@ -902,6 +948,8 @@ gst_flv_mux_create_new_pad (GstAggregator * agg,
     g_free (pad_name);
   }
 
+  gst_child_proxy_child_added (GST_CHILD_PROXY (mux), G_OBJECT (aggpad),
+      GST_OBJECT_NAME (aggpad));
   return aggpad;
 }
 
@@ -910,6 +958,9 @@ gst_flv_mux_release_pad (GstElement * element, GstPad * pad)
 {
   GstFlvMux *mux = GST_FLV_MUX (element);
   GstFlvMuxPad *flvpad = GST_FLV_MUX_PAD (gst_object_ref (pad));
+
+  gst_child_proxy_child_removed (GST_CHILD_PROXY (element), G_OBJECT (pad),
+      GST_OBJECT_NAME (pad));
 
   GST_ELEMENT_CLASS (gst_flv_mux_parent_class)->release_pad (element, pad);
 
@@ -1545,6 +1596,10 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
   guint64 pts, dts, cts;
   guint8 *data, *bdata = NULL;
   gsize bsize = 0;
+  gboolean is_multitrack = pad->track_id >= 0;
+
+  GST_DEBUG_OBJECT (mux, "pad %s is for %s FLV", GST_PAD_NAME (GST_PAD (pad)),
+      pad->is_eflv ? "enhanced" : "legacy");
 
   if (GST_CLOCK_TIME_IS_VALID (pad->dts)) {
     pts = pad->pts / GST_MSECOND;
@@ -1619,25 +1674,14 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
   }
 
   if (pad->type == GST_FLV_MUX_TRACK_TYPE_VIDEO) {
-    if (pad->track_id >= 0) {
-      // enhanced multitrack flv video
-      size +=
-          EXHEADER_PLUS_PACKETYPE_LEN + MUTLITRACKTYPE_PLUS_PACKETYPE_LEN +
-          FOURCC_LEN + TRACK_ID_LEN + bsize;
-      // TODO: remove that `pad->codec == H264_AVC1` check after eflvmux video pad
-      //        support for marking h264 with codec = ENHANCED_H264_AVC1
-      if ((pad->codec == ENHANCED_H265_HVC1 || pad->codec == ENHANCED_H264_AVC1
-              || pad->codec == H264_AVC1)
-          && !is_codec_data && bsize != 0 && cts != 0) {
-        // write h264/h265 3 byte CTS only for the coded frames
-        size += 3;
-      }
-    } else
-        if (pad->codec == ENHANCED_H264_AVC1
-        || pad->codec == ENHANCED_H265_HVC1) {
+    if (pad->is_eflv) {
       // enhanced flv video
       size += EXHEADER_PLUS_PACKETYPE_LEN + FOURCC_LEN + bsize;
-      if (!is_codec_data && bsize != 0 && cts != 0) {
+      if (is_multitrack)
+        size += MUTLITRACKTYPE_PLUS_PACKETYPE_LEN + TRACK_ID_LEN;
+
+      if ((pad->codec == H265_HVC1_FOURCC || pad->codec == H264_AVC1_FOURCC)
+          && !is_codec_data && bsize != 0 && cts != 0) {
         // write h264/h265 3 byte CTS only for the coded frames
         size += 3;
       }
@@ -1650,12 +1694,13 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
         size += bsize;
     }
   } else {
-    if (pad->track_id >= 0) {
-      size += EXHEADER_PLUS_PACKETYPE_LEN + MUTLITRACKTYPE_PLUS_PACKETYPE_LEN
-          + FOURCC_LEN + TRACK_ID_LEN + bsize;
+    if (pad->is_eflv) {
+      size += EXHEADER_PLUS_PACKETYPE_LEN + FOURCC_LEN + bsize;
+      if (is_multitrack)
+        size += MUTLITRACKTYPE_PLUS_PACKETYPE_LEN + TRACK_ID_LEN;
     } else {
       size += 1;                //Sound format + rate + size + type
-      if (pad->codec == 10)
+      if (pad->codec == AAC)
         size += 1 + bsize;      // aac packettype
       else
         size += bsize;
@@ -1685,7 +1730,7 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
     if (buffer && !GST_BUFFER_FLAG_IS_SET (buffer, GST_BUFFER_FLAG_DELTA_UNIT))
       frame_type = FLV_VIDEO_FRAME_TYPE_KEYFRAME;
 
-    if (pad->track_id >= 0) {
+    if (pad->is_eflv) {
       gsize offset = MESSAGE_HEADER_LEN;
 
       // indicate that it is enhanced flv
@@ -1694,12 +1739,12 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
 
       // TODO: add ModEx packetype
 
-      data[offset] |= (FLV_VIDEO_PACKET_TYPE_MULTITRACK & 0x0f);
-
-      offset++;
-
-      // writing ONETRACK as that is due to one pad at a time processing
-      data[offset] = ((ONETRACK << 4) & 0xf0);
+      if (is_multitrack) {
+        data[offset] |= (FLV_VIDEO_PACKET_TYPE_MULTITRACK & 0x0f);
+        offset++;
+        // writing ONETRACK as that is due to one pad at a time processing
+        data[offset] = ((ONETRACK << 4) & 0xf0);
+      }
 
       GstEFlvVideoPacketType type =
           bsize ==
@@ -1715,59 +1760,19 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
       offset++;
 
       // add the FOURCC in 4 bytes
-      GST_WRITE_UINT32_LE (data + offset, pad->codec_fourcc);
+      GST_WRITE_UINT32_LE (data + offset, pad->codec);
       offset += 4;
 
-      data[offset++] = pad->track_id;
+      if (is_multitrack)
+        data[offset++] = pad->track_id;
 
       GST_DEBUG_OBJECT (mux,
           "is codec data %d for track %d with codec_fourcc 0x%x", is_codec_data,
-          pad->track_id, pad->codec_fourcc);
+          pad->track_id, pad->codec);
 
-      // TODO: remove that `pad->codec == H264_AVC1` check after eflvmux video pad
-      //        support for marking h264 with codec = ENHANCED_H264_AVC1
-      if ((pad->codec == H264_AVC1 || pad->codec == ENHANCED_H264_AVC1
-              || pad->codec == ENHANCED_H265_HVC1)
+      if ((pad->codec == H264_AVC1_FOURCC || pad->codec == H265_HVC1_FOURCC)
           && type == FLV_VIDEO_PACKET_TYPE_CODED_FRAMES) {
 
-        GST_WRITE_UINT24_BE (data + offset, cts);
-        offset += 3;
-      }
-      memcpy (data + offset, bdata, bsize);
-    } else
-        if (pad->codec == ENHANCED_H264_AVC1
-        || pad->codec == ENHANCED_H265_HVC1) {
-      // enhanced single track case
-      gsize offset = MESSAGE_HEADER_LEN;
-
-      // indicate that it is enhanced flv
-      data[offset] |= 0x80;
-      data[offset] |= frame_type << 4;
-
-      // TODO: add ModEx packetype
-
-      GstEFlvVideoPacketType type =
-          bsize ==
-          0 ? FLV_VIDEO_PACKET_TYPE_SEQUENCE_END : is_codec_data ?
-          FLV_VIDEO_PACKET_TYPE_SEQUENCE_START :
-          cts ==
-          0 ? FLV_VIDEO_PACKET_TYPE_CODED_FRAMES_X :
-          FLV_VIDEO_PACKET_TYPE_CODED_FRAMES;
-
-      // indicate video packet type
-      data[offset] |= (type & 0x0f);
-
-      offset++;
-
-      // add the FOURCC in 4 bytes
-      GST_WRITE_UINT32_LE (data + offset, pad->codec_fourcc);
-      offset += 4;
-
-      GST_DEBUG_OBJECT (mux,
-          "is codec data %d with codec_fourcc 0x%x", is_codec_data,
-          pad->codec_fourcc);
-
-      if (type == FLV_VIDEO_PACKET_TYPE_CODED_FRAMES) {
         GST_WRITE_UINT24_BE (data + offset, cts);
         offset += 3;
       }
@@ -1799,9 +1804,7 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
     GST_DEBUG_OBJECT (mux, "is codec data %d for track %d", is_codec_data,
         pad->track_id);
     GstEFlvAudioPacketType type = is_codec_data ? SEQUENCE_START : CODED_FRAMES;
-    if (pad->track_id >= 0) {
-      /* having valid track id so eFLV */
-
+    if (pad->is_eflv) {
       // start of Audio tag header
       gsize offset = MESSAGE_HEADER_LEN;
 
@@ -1811,19 +1814,22 @@ gst_flv_mux_buffer_to_tag_internal (GstFlvMux * mux, GstBuffer * buffer,
 
       // indicate that SoundFormat is ExHeader in the MSbits
       data[offset] = (EXTENDED_AUDIO_HEADER << 4) & 0xf0;
-      data[offset++] |= MULTITRACK & 0x0f;
 
       // TODO: add ModEx packetype
 
-      data[offset] = ((multitrack_type << 4) & 0xf0);
+      if (is_multitrack) {
+        data[offset++] |= (MULTITRACK & 0x0f);
+        data[offset] = ((multitrack_type << 4) & 0xf0);
+      }
       // set the packet type in the MSBs
       data[offset++] |= (type & 0x0f);
 
       // add the FOURCC in 4 bytes
-      GST_WRITE_UINT32_LE (data + offset, pad->codec_fourcc);
+      GST_WRITE_UINT32_LE (data + offset, pad->codec);
       offset += 4;
 
-      data[offset++] = pad->track_id;
+      if (is_multitrack)
+        data[offset++] = pad->track_id;
 
       memcpy (data + offset, bdata, bsize);
     } else {
@@ -1945,13 +1951,13 @@ gst_flv_mux_prepare_src_caps (GstFlvMux * mux, GstBuffer ** header_buf,
   for (l = GST_ELEMENT_CAST (mux)->sinkpads; l != NULL; l = l->next) {
     GstFlvMuxPad *pad = l->data;
 
-    /* Get H.264 and AAC codec data, if present */
+    /* Get H.264 or H.265 and AAC codec data, if present */
     if (pad && (
             (pad->type == GST_FLV_MUX_TRACK_TYPE_VIDEO
-                && (pad->codec == H264_AVC1 || pad->codec == ENHANCED_H264_AVC1
-                    || pad->codec == ENHANCED_H265_HVC1))
+                && (pad->codec == H264_AVC1 || pad->codec == H264_AVC1_FOURCC
+                    || pad->codec == H265_HVC1_FOURCC))
             || ((pad->type == GST_FLV_MUX_TRACK_TYPE_AUDIO
-                    && pad->codec == AAC))
+                    && (pad->codec == AAC || pad->codec == AAC_FOURCC)))
         )) {
       if (pad->codec_data == NULL) {
         GST_WARNING_OBJECT (mux, "Codec data for audio stream not found, "

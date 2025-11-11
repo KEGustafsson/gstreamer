@@ -22,6 +22,7 @@
 #ifndef __FLV_DEFS_H__
 #define __FLV_DEFS_H__
 
+#include <gst/gstvalue.h>
 typedef enum
 {
   SEQUENCE_START = 0,
@@ -81,6 +82,10 @@ typedef enum
   RESERVED_13 = 13,             /* 13 = Reserved  */
   MP3_8K = 14,                  /* 14 = MP3 8 kHz */
   NATIVE = 15,                  /* 15 = Device-specific sound */
+
+  // FOURCC codec ID as per Enhanced RTMP (V2)
+  MP3_FOURCC = GST_MAKE_FOURCC('.','m','p','3'),
+  AAC_FOURCC = GST_MAKE_FOURCC('m','p','4','a')
 } GstFlvSoundFormat;
 
 typedef enum
@@ -90,9 +95,9 @@ typedef enum
   VP6_FLASH = 4,
   VP6_ALPHA = 5,
   H264_AVC1 = 7,
-  // rtmp enhanced spec - define by fourcc code
-  ENHANCED_H265_HVC1 = GST_MAKE_FOURCC ('h', 'v', 'c', '1'),
-  ENHANCED_H264_AVC1 = GST_MAKE_FOURCC ('a', 'v', 'c', '1'),
+  // rtmp enhaced spec - define by fourcc code
+  H265_HVC1_FOURCC = GST_MAKE_FOURCC('h','v','c','1'),
+  H264_AVC1_FOURCC = GST_MAKE_FOURCC('a','v','c','1'),
 } GstFlvVideoCodec;
 
 typedef enum
