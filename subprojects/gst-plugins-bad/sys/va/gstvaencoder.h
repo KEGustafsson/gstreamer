@@ -46,7 +46,6 @@ gboolean              gst_va_encoder_is_open              (GstVaEncoder * self);
 gboolean              gst_va_encoder_open                 (GstVaEncoder * self,
                                                            VAProfile profile,
                                                            GstVideoFormat video_format,
-                                                           guint rt_format,
                                                            gint coded_width,
                                                            gint coded_height,
                                                            gint codedbuf_size,

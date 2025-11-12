@@ -380,22 +380,19 @@ _create_reconstruct_pool (GstVaDisplay * display, GArray * surface_formats,
 
 gboolean
 gst_va_encoder_open (GstVaEncoder * self, VAProfile profile,
-    GstVideoFormat video_format, guint rt_format, gint coded_width,
-    gint coded_height, gint codedbuf_size, guint max_reconstruct_surfaces,
-    guint rc_ctrl, guint32 packed_headers)
+    GstVideoFormat video_format, gint coded_width, gint coded_height,
+    gint codedbuf_size, guint max_reconstruct_surfaces, guint rc_ctrl,
+    guint32 packed_headers)
 {
-  /* *INDENT-OFF* */
-  VAConfigAttrib attribs[3] = {
-    { .type = VAConfigAttribRTFormat, .value = rt_format, },
-  };
-  /* *INDENT-ON* */
+  VAConfigAttrib attribs[3];
   VAConfigID config = VA_INVALID_ID;
   VAContextID context = VA_INVALID_ID;
   VADisplay dpy;
   GArray *surface_formats = NULL;
   VAStatus status;
   GstBufferPool *recon_pool = NULL;
-  guint attrib_idx = 1;
+  guint rt_format;
+  guint attrib_idx = 0;
 
   g_return_val_if_fail (GST_IS_VA_ENCODER (self), FALSE);
   g_return_val_if_fail (codedbuf_size > 0, FALSE);
@@ -408,6 +405,17 @@ gst_va_encoder_open (GstVaEncoder * self, VAProfile profile,
         gst_va_profile_name (profile), self->entrypoint);
     return FALSE;
   }
+
+  rt_format = gst_va_chroma_from_video_format (video_format);
+  if (rt_format == 0) {
+    GST_ERROR_OBJECT (self, "Invalid chroma format from %s",
+        gst_video_format_to_string (video_format));
+    return FALSE;
+  }
+
+  attribs[attrib_idx].type = VAConfigAttribRTFormat;
+  attribs[attrib_idx].value = rt_format;
+  attrib_idx++;
 
   if (rc_ctrl != VA_RC_NONE) {
     attribs[attrib_idx].type = VAConfigAttribRateControl;

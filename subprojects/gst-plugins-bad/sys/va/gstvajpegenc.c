@@ -415,8 +415,8 @@ gst_va_jpeg_enc_reconfig (GstVaBaseEnc * base)
 
   if (!gst_va_encoder_is_open (base->encoder)
       && !gst_va_encoder_open (base->encoder, base->profile, format,
-          base->rt_format, base->width, base->height, base->codedbuf_size,
-          1, VA_RC_NONE, self->packed_headers)) {
+          base->width, base->height, base->codedbuf_size, 1, VA_RC_NONE,
+          self->packed_headers)) {
     GST_ERROR_OBJECT (self, "Failed to open the VA encoder.");
     return FALSE;
   }
