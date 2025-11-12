@@ -243,8 +243,27 @@ ges_video_uri_source_create_filters (GESVideoSource * source,
               "deinterlace"), ("deinterlacing won't work"));
     } else {
       /* Right after the queue */
-      g_ptr_array_insert (elements, 1, gst_element_factory_make ("videoconvert",
-              NULL));
+      GstElement *videoconvert =
+          gst_element_factory_make ("videoconvert", "videoconvert");
+      g_ptr_array_insert (elements, 1, videoconvert);
+
+      /* Register n-threads property for any videoconvert element */
+      GESTrackElement *trksrc = GES_TRACK_ELEMENT (source);
+      GParamSpec *pspec;
+      pspec =
+          g_object_class_find_property (G_OBJECT_GET_CLASS (videoconvert),
+          "n-threads");
+      g_assert (pspec);
+
+      if (!ges_timeline_element_add_child_property_full (GES_TIMELINE_ELEMENT
+              (trksrc), NULL, pspec, G_OBJECT (videoconvert),
+              GES_TIMELINE_ELEMENT_CHILD_PROP_FLAG_SET_ON_ALL_INSTANCES))
+        GST_ERROR_OBJECT (source,
+            "Could not register the child property 'n-threads' for %"
+            GST_PTR_FORMAT, videoconvert);
+
+      g_param_spec_unref (pspec);
+
       g_ptr_array_insert (elements, 2, deinterlace);
       ges_track_element_add_children_props (GES_TRACK_ELEMENT (source),
           deinterlace, NULL, NULL, deinterlace_props);
