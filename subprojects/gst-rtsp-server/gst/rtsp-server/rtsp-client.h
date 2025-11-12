@@ -191,6 +191,7 @@ struct _GstRTSPClientClass {
    */
   GstRTSPStatusCode (*adjust_error_code)         (GstRTSPClient *client, GstRTSPContext *ctx, GstRTSPStatusCode code);
 
+  void              (*pre_closed)                (GstRTSPClient *client);
   /*< private >*/
   gpointer _gst_reserved[GST_PADDING_LARGE-19];
 };
