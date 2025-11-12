@@ -1,8 +1,8 @@
 event segment: format=TIME, start=0:00:00.333333333, offset=0:00:00.000000000, stop=0:00:02.333333333, time=0:00:00.000000000, base=0:00:00.000000000, position=0:00:00.333333333
-buffer: dts=0:00:00.000000000, pts=0:00:00.333333333, dur=0:00:00.333333333, flags=discont tag-memory
-buffer: dts=0:00:00.333333333, pts=0:00:01.000000000, dur=0:00:00.333333333, flags=delta-unit tag-memory
-buffer: dts=0:00:00.666666666, pts=0:00:00.666666666, dur=0:00:00.333333334, flags=delta-unit tag-memory
-buffer: dts=0:00:01.000000000, pts=0:00:01.333333333, dur=0:00:00.333333333, flags=tag-memory
-buffer: dts=0:00:01.333333333, pts=0:00:02.000000000, dur=0:00:00.333333333, flags=delta-unit tag-memory
-buffer: dts=0:00:01.666666666, pts=0:00:01.666666666, dur=0:00:00.333333334, flags=delta-unit tag-memory
+buffer: dts=0:00:00.000000000, pts=0:00:00.333333333, dur=0:00:00.333333333, flags=discont tag-memory, meta=GstOriginalTimestampMeta[reference=timestamp/x-isomp4, dts=0, pts=100, duration=100, timescale_num=300, timescale_denom=1]
+buffer: dts=0:00:00.333333333, pts=0:00:01.000000000, dur=0:00:00.333333333, flags=delta-unit tag-memory, meta=GstOriginalTimestampMeta[reference=timestamp/x-isomp4, dts=100, pts=300, duration=100, timescale_num=300, timescale_denom=1]
+buffer: dts=0:00:00.666666666, pts=0:00:00.666666666, dur=0:00:00.333333334, flags=delta-unit tag-memory, meta=GstOriginalTimestampMeta[reference=timestamp/x-isomp4, dts=200, pts=200, duration=100, timescale_num=300, timescale_denom=1]
+buffer: dts=0:00:01.000000000, pts=0:00:01.333333333, dur=0:00:00.333333333, flags=tag-memory, meta=GstOriginalTimestampMeta[reference=timestamp/x-isomp4, dts=300, pts=400, duration=100, timescale_num=300, timescale_denom=1]
+buffer: dts=0:00:01.333333333, pts=0:00:02.000000000, dur=0:00:00.333333333, flags=delta-unit tag-memory, meta=GstOriginalTimestampMeta[reference=timestamp/x-isomp4, dts=400, pts=600, duration=100, timescale_num=300, timescale_denom=1]
+buffer: dts=0:00:01.666666666, pts=0:00:01.666666666, dur=0:00:00.333333334, flags=delta-unit tag-memory, meta=GstOriginalTimestampMeta[reference=timestamp/x-isomp4, dts=500, pts=500, duration=100, timescale_num=300, timescale_denom=1]
 event eos: (no structure)
