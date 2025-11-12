@@ -1914,6 +1914,7 @@ get_compatible_profile_caps (GstH264SPS * sps)
       }
       break;
     default:
+      GST_DEBUG ("Unknown profile_idc %d", sps->profile_idc);
       break;
   }
 
@@ -3550,6 +3551,11 @@ gst_h264_parse_pre_push_frame (GstBaseParse * parse, GstBaseParseFrame * frame)
         case GST_H264_SEI_PIC_STRUCT_FRAME_DOUBLING:
         case GST_H264_SEI_PIC_STRUCT_FRAME_TRIPLING:
           field_count = 0;
+          break;
+        default:
+          GST_DEBUG_OBJECT (h264parse,
+              "h264parse->sei_pic_struct of unknown value %d. Not parsed",
+              h264parse->sei_pic_struct);
           break;
       }
 
