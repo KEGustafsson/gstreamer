@@ -39,6 +39,7 @@
 #include "gstv4l2mpeg4codec.h"
 #include "gstv4l2vp8codec.h"
 #include "gstv4l2vp9codec.h"
+#include "gstv4l2av1codec.h"
 
 #include <string.h>
 #include <glib/gi18n-lib.h>
@@ -1459,6 +1460,9 @@ G_STMT_START { \
   } else if (gst_structure_has_name (s, "video/x-vp9")) {
     SET_META ("VP9");
     cdata->codec = gst_v4l2_vp9_get_codec ();
+  } else if (gst_structure_has_name (s, "video/x-av1")) {
+    SET_META ("AV1");
+	cdata->codec = gst_v4l2_av1_get_codec ();
   } else if (gst_structure_has_name (s, "video/x-bayer")) {
     SET_META ("BAYER");
   } else if (gst_structure_has_name (s, "video/x-sonix")) {
@@ -1527,7 +1531,7 @@ gst_v4l2_video_dec_register (GstPlugin * plugin, const gchar * basename,
     }
 
     if (cdata->codec != NULL && cdata->codec != gst_v4l2_vp8_get_codec ()
-        && cdata->codec != gst_v4l2_vp9_get_codec ()) {
+        && cdata->codec != gst_v4l2_vp9_get_codec () && cdata->codec != gst_v4l2_av1_get_codec ()) {
       GValue value = G_VALUE_INIT;
 
       if (gst_v4l2_codec_probe_levels (cdata->codec, video_fd, &value)) {
