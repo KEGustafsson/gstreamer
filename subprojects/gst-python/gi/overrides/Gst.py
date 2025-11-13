@@ -117,7 +117,25 @@ class NotWritableMiniObject(Exception):
 __all__.append('NotWritableMiniObject')
 
 
-class MiniObject:
+class WritableWrapper:
+    '''Keep an object writable by holding a reference to its parent.'''
+    def _set_parent(self, parent):
+        # Keep parent writable by referencing grand-parent.
+        # e.g. GstPadProbeInfo -> GstEvent -> GstStructure, the structure needs
+        # to ref GstPadProbeInfo and not GstEvent.
+        if getattr(parent, '__parent__', None) is not None:
+            return self._set_parent(parent.__parent__)
+        self.__parent__ = parent
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _type, _value, _tb):
+        self.__parent__ = None
+
+
+class MiniObject(WritableWrapper):
     def make_writable(self):
         return _gi_gst.mini_object_make_writable(self)
 
@@ -260,6 +278,28 @@ class Caps(MiniObject, Gst.Caps):
 
 Caps = override(Caps)
 __all__.append('Caps')
+
+
+class PadProbeInfo(Gst.PadProbeInfo):
+    def get_buffer(self):
+        obj = _gi_gst.pad_probe_info_get_object(self)
+        return obj._set_parent(self) if obj is not None else None
+
+    def get_buffer_list(self):
+        obj = _gi_gst.pad_probe_info_get_object(self)
+        return obj._set_parent(self) if obj is not None else None
+
+    def get_event(self):
+        obj = _gi_gst.pad_probe_info_get_object(self)
+        return obj._set_parent(self) if obj is not None else None
+
+    def get_query(self):
+        obj = _gi_gst.pad_probe_info_get_object(self)
+        return obj._set_parent(self) if obj is not None else None
+
+
+setattr(sys.modules["gi.repository.Gst"], 'PadProbeInfo', PadProbeInfo)
+__all__.append('PadProbeInfo')
 
 
 class PadFunc:
@@ -419,7 +459,7 @@ Pipeline = override(Pipeline)
 __all__.append('Pipeline')
 
 
-class Structure(Gst.Structure):
+class Structure(Gst.Structure, WritableWrapper):
     def __new__(cls, *args, **kwargs):
         if not args:
             if kwargs:
@@ -476,16 +516,6 @@ class Structure(Gst.Structure):
 
     def __str__(self):
         return self.to_string()
-
-    def _set_parent(self, parent):
-        self.__parent__ = parent
-        return self
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, _type, _value, _tb):
-        self._set_parent(None)
 
 
 Structure = override(Structure)

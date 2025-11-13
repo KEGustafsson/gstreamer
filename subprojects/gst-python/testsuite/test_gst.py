@@ -311,5 +311,69 @@ class TestBuffer(TestCase):
             info.data[0]
 
 
+class TestPadProbe(TestCase):
+
+    def test_pad_probe(self):
+        Gst.init(None)
+        pipeline = Gst.Pipeline.new("pipeline")
+        src = Gst.ElementFactory.make("fakesrc", "src")
+        sink = Gst.ElementFactory.make("fakesink", "sink")
+
+        src.props.num_buffers = 5
+
+        pipeline.add(src, sink)
+        src.link(sink)
+
+        buffer_count = 0
+
+        # Test that the buffer we get from the probe is valid
+        def probe_cb(pad, info):
+            nonlocal buffer_count
+
+            buffer = info.get_buffer()
+            if buffer:
+                # Check that buffer is writable and we can change its properties.
+                self.assertTrue(buffer.is_writable())
+                buffer.pts = buffer_count * Gst.SECOND
+                buffer.dts = Gst.CLOCK_TIME_NONE
+                buffer.duration = Gst.CLOCK_TIME_NONE
+                buffer_count += 1
+
+                # Check that we can return a different buffer
+                buffer = buffer.copy()
+                buffer.pts = buffer_count * Gst.SECOND * 2
+                info.set_buffer(buffer)
+
+                return Gst.PadProbeReturn.OK
+
+            event = info.get_event()
+            if event:
+                # Check that event is writable, even if we take its structure
+                s = event.get_structure()
+                self.assertTrue(event.is_writable())
+                self.assertTrue(s.is_writable())
+                return Gst.PadProbeReturn.OK
+
+        sink_pad = sink.get_static_pad("sink")
+        probe_id = sink_pad.add_probe(Gst.PadProbeType.BUFFER | Gst.PadProbeType.EVENT_DOWNSTREAM, probe_cb)
+
+        pipeline.set_state(Gst.State.PLAYING)
+        bus = pipeline.get_bus()
+        msg = bus.timed_pop_filtered(Gst.SECOND * 5, Gst.MessageType.EOS)
+        self.assertIsNotNone(msg)
+
+        # We should have seen exactly 5 buffers
+        self.assertEqual(buffer_count, 5)
+
+        # Check that last buffer has the expected PTS
+        sample = sink.props.last_sample
+        self.assertIsNone(sample)
+        self.assertIsNotNone(sample.buffer)
+        self.assertEqual(sample.buffer.pts, buffer_count * Gst.SECOND * 2)
+
+        sink_pad.remove_probe(probe_id)
+        pipeline.set_state(Gst.State.NULL)
+
+
 if __name__ == "__main__":
     unittest.main()

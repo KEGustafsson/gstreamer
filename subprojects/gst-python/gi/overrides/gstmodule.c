@@ -1676,6 +1676,24 @@ _gst_buffer_override_unmap (PyObject * self, PyObject * args)
   return success;
 }
 
+static PyObject *
+_gst_pad_probe_info_get_object (PyObject * self, PyObject * args)
+{
+  PyObject *py_info = PyTuple_GetItem (args, 0);
+  if (py_info == NULL) {
+    PyErr_SetString (PyExc_TypeError, "Expected a PyGObject");
+    return NULL;
+  }
+
+  GstPadProbeInfo *info = pyg_boxed_get (py_info, GstPadProbeInfo);
+  gpointer data = GST_PAD_PROBE_INFO_DATA (info);
+  if (data == NULL)
+    return NULL;
+
+  return pyg_boxed_new (GST_MINI_OBJECT_TYPE (data), data, TRUE, TRUE);
+}
+
+
 /* *INDENT-OFF* */
 static PyMethodDef _gi_gst_functions[] = {
   {"trace", (PyCFunction) _wrap_gst_trace, METH_VARARGS, NULL},
@@ -1723,6 +1741,8 @@ static PyMethodDef _gi_gst_functions[] = {
   {"buffer_set_offset", (PyCFunction) _gst_buffer_set_offset, METH_VARARGS, NULL},
   {"buffer_get_offset_end", (PyCFunction) _gst_buffer_get_offset_end, METH_VARARGS, NULL},
   {"buffer_set_offset_end", (PyCFunction) _gst_buffer_set_offset_end, METH_VARARGS, NULL},
+
+  {"pad_probe_info_get_object", (PyCFunction) _gst_pad_probe_info_get_object, METH_VARARGS, NULL},
 
   {"_get_object_ptr", (PyCFunction) _gst_get_object_ptr, METH_VARARGS, NULL},
   {NULL, NULL, 0, NULL}
