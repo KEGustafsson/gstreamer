@@ -37,6 +37,9 @@ struct _GstVideoConvertScaleClass
 {
   GstVideoFilterClass parent;
 
+  GMutex task_pool_lock;
+  GstTaskPool *global_task_pool;
+
   gboolean scales;
   gboolean converts;
 };

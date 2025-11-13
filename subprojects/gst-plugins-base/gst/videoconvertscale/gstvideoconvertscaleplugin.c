@@ -28,6 +28,28 @@
 
 #include "gstvideoscale.h"
 #include "gstvideoconvert.h"
+#include "gstvideoconvertscale.h"
+
+static void
+plugin_deinit (gpointer data)
+{
+  GstVideoConvertScaleClass *klass;
+
+  klass =
+      GST_VIDEO_CONVERT_SCALE_CLASS (g_type_class_peek
+      (gst_video_convert_scale_get_type ()));
+  if (!klass)
+    return;
+
+  g_mutex_lock (&klass->task_pool_lock);
+  if (klass->global_task_pool) {
+    GST_INFO ("Shutting down global task pool for videoconvertscale");
+    gst_task_pool_cleanup (klass->global_task_pool);
+    gst_clear_object (&klass->global_task_pool);
+  }
+  g_mutex_unlock (&klass->task_pool_lock);
+  g_mutex_clear (&klass->task_pool_lock);
+}
 
 static gboolean
 plugin_init (GstPlugin * plugin)
@@ -40,6 +62,10 @@ plugin_init (GstPlugin * plugin)
 
   if (!GST_ELEMENT_REGISTER (videoconvertscale, plugin))
     return FALSE;
+
+  g_object_set_data_full (G_OBJECT (plugin),
+      "plugin-videoconvertscale-shutdown", (gpointer) "shutdown-data",
+      (GDestroyNotify) plugin_deinit);
 
   return TRUE;
 }

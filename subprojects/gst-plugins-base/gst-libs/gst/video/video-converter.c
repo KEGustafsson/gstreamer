@@ -209,10 +209,12 @@ gst_parallelized_task_runner_new (guint n_threads, GstTaskPool * pool,
 
     /* No reason to split up the work between more threads than the
      * pool can spawn */
-    if (GST_IS_SHARED_TASK_POOL (pool))
+    if (GST_IS_SHARED_TASK_POOL (pool)) {
       n_threads =
           MIN (n_threads,
           gst_shared_task_pool_get_max_threads (GST_SHARED_TASK_POOL (pool)));
+    }
+
   } else {
     self->pool = gst_shared_task_pool_new ();
     self->own_pool = TRUE;
