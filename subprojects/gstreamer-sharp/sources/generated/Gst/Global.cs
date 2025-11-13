@@ -308,10 +308,11 @@ namespace Gst {
 		}
 
 		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
-		static extern IntPtr gst_meta_deserialize(IntPtr buffer, byte data, UIntPtr size, out uint consumed);
+		static extern IntPtr gst_meta_deserialize(IntPtr buffer, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)]byte[] data, UIntPtr size, out uint consumed);
 
-		public static Gst.Meta MetaDeserialize(Gst.Buffer buffer, byte data, ulong size, out uint consumed) {
-			IntPtr raw_ret = gst_meta_deserialize(buffer == null ? IntPtr.Zero : buffer.Handle, data, new UIntPtr (size), out consumed);
+		public static Gst.Meta MetaDeserialize(Gst.Buffer buffer, byte[] data, out uint consumed) {
+			ulong size = (ulong)(data == null ? 0 : data.Length);
+			IntPtr raw_ret = gst_meta_deserialize(buffer == null ? IntPtr.Zero : buffer.Handle, data, new UIntPtr ((uint)size), out consumed);
 			Gst.Meta ret = Gst.Meta.New (raw_ret);
 			return ret;
 		}
@@ -543,6 +544,24 @@ namespace Gst {
 
 		public static string StateChangeGetName(Gst.StateChange transition) {
 			IntPtr raw_ret = gst_state_change_get_name((int) transition);
+			string ret = GLib.Marshaller.Utf8PtrToString (raw_ret);
+			return ret;
+		}
+
+		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
+		static extern IntPtr gst_state_change_return_get_name(int state_ret);
+
+		public static string StateChangeReturnGetName(Gst.StateChangeReturn state_ret) {
+			IntPtr raw_ret = gst_state_change_return_get_name((int) state_ret);
+			string ret = GLib.Marshaller.Utf8PtrToString (raw_ret);
+			return ret;
+		}
+
+		[DllImport("gstreamer-1.0-0.dll", CallingConvention = CallingConvention.Cdecl)]
+		static extern IntPtr gst_state_get_name(int state);
+
+		public static string StateGetName(Gst.State state) {
+			IntPtr raw_ret = gst_state_get_name((int) state);
 			string ret = GLib.Marshaller.Utf8PtrToString (raw_ret);
 			return ret;
 		}

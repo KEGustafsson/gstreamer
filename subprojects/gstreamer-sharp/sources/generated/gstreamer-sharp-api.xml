@@ -3503,13 +3503,13 @@
           <parameter name="type" type="GType" />
         </parameters>
       </method>
-      <method name="StateChangeReturnGetName" cname="gst_element_state_change_return_get_name" shared="true">
+      <method name="StateChangeReturnGetName" cname="gst_element_state_change_return_get_name" shared="true" deprecated="true" deprecated-version="1.28">
         <return-type type="const-gchar*" />
         <parameters>
           <parameter name="state_ret" type="GstStateChangeReturn" />
         </parameters>
       </method>
-      <method name="StateGetName" cname="gst_element_state_get_name" shared="true">
+      <method name="StateGetName" cname="gst_element_state_get_name" shared="true" deprecated="true" deprecated-version="1.28">
         <return-type type="const-gchar*" />
         <parameters>
           <parameter name="state" type="GstState" />
@@ -4345,6 +4345,29 @@
         <return-type type="GType" />
       </method>
     </struct>
+    <object name="MetaFactory" cname="GstMetaFactory" opaque="false" hidden="false" parent="GstPluginFeature" version="1.28">
+      <class_struct cname="GstMetaFactoryClass" />
+      <method name="GetType" cname="gst_meta_factory_get_type" shared="true">
+        <return-type type="GType" />
+      </method>
+      <method name="Load" cname="gst_meta_factory_load" shared="true" version="1.28">
+        <return-type type="GstMetaInfo*">
+          <warning>missing glib:type-name</warning>
+        </return-type>
+        <parameters>
+          <parameter name="factoryname" type="const-gchar*" />
+        </parameters>
+      </method>
+      <method name="Register" cname="gst_meta_factory_register" shared="true" version="1.28">
+        <return-type type="gboolean" />
+        <parameters>
+          <parameter name="plugin" type="GstPlugin*" />
+          <parameter name="meta_info" type="GstMetaInfo*">
+            <warning>missing glib:type-name</warning>
+          </parameter>
+        </parameters>
+      </method>
+    </object>
     <object name="Object" cname="GstObject" defaultconstructoraccess="protected" opaque="false" hidden="false" parent="GInitiallyUnowned">
       <class_struct cname="GstObjectClass">
         <field cname="parent_class" access="public" writeable="false" readable="true" is_callback="false" name="ParentClass" type="GInitiallyUnownedClass">
@@ -7560,12 +7583,6 @@
           </parameter>
         </parameters>
       </method>
-      <method name="SetParentRefcount" cname="gst_caps_features_set_parent_refcount" version="1.2">
-        <return-type type="gboolean" />
-        <parameters>
-          <parameter name="refcount" type="gint" />
-        </parameters>
-      </method>
       <method name="ToString" cname="gst_caps_features_to_string" version="1.2">
         <return-type type="gchar*" owned="true" />
         <parameters />
@@ -9488,7 +9505,7 @@
       </method>
     </boxed>
     <struct name="Meta" cname="GstMeta" opaque="false" hidden="false">
-      <field cname="flags" access="public" writeable="true" readable="true" is_callback="false" name="Flags" type="GstMetaFlags" />
+      <field cname="flags" access="public" writeable="true" readable="true" is_callback="false" name="Flags" type="GstMetaFlags" array_index="1" />
       <field cname="info" access="public" writeable="true" readable="true" is_callback="false" name="Info" type="GstMetaInfo*">
         <warning>missing glib:type-name</warning>
       </field>
@@ -9575,8 +9592,8 @@
           <parameter name="buffer" type="GstBuffer*">
             <warning>missing glib:type-name</warning>
           </parameter>
-          <parameter name="data" type="guint8" />
-          <parameter name="size" type="gsize" />
+          <parameter name="data" type="const guint8*" array="true" array_length_param_index="2" element_type="guint8" />
+          <parameter name="size" type="gsize" array_index="1" />
           <parameter name="consumed" type="guint32*" owned="true" pass_as="out" />
         </parameters>
       </method>
@@ -11098,7 +11115,7 @@
         <return-type type="gboolean" />
         <parameters>
           <parameter name="fieldname" type="const-gchar*" />
-          <parameter name="caps" type="GstCaps**" owned="true" pass_as="out">
+          <parameter name="caps" type="GstCaps**" pass_as="out">
             <warning>missing glib:type-name</warning>
           </parameter>
         </parameters>
@@ -11481,12 +11498,6 @@
         <return-type type="void" />
         <parameters>
           <parameter name="name" type="const-gchar*" />
-        </parameters>
-      </method>
-      <method name="SetParentRefcount" cname="gst_structure_set_parent_refcount">
-        <return-type type="gboolean" />
-        <parameters>
-          <parameter name="refcount" type="gint" />
         </parameters>
       </method>
       <method name="SetValue" cname="gst_structure_set_value">
@@ -12084,10 +12095,10 @@
         <parameters />
       </method>
       <method name="Peek" cname="gst_type_find_peek">
-        <return-type type="guint8" />
+        <return-type type="const guint8*" array="true" array_length_param_index="1" element_type="guint8" />
         <parameters>
           <parameter name="offset" type="gint64" />
-          <parameter name="size" type="guint" />
+          <parameter name="size" type="guint*" owned="true" pass_as="out" />
         </parameters>
       </method>
       <method name="Suggest" cname="gst_type_find_suggest">
@@ -12655,8 +12666,8 @@
           <parameter name="buffer" type="GstBuffer*">
             <warning>missing glib:type-name</warning>
           </parameter>
-          <parameter name="data" type="guint8" />
-          <parameter name="size" type="gsize" />
+          <parameter name="data" type="const guint8*" array="true" array_length_param_index="2" element_type="guint8" />
+          <parameter name="size" type="gsize" array_index="1" />
           <parameter name="consumed" type="guint32*" owned="true" pass_as="out" />
         </parameters>
       </method>
@@ -12828,6 +12839,18 @@
         <return-type type="const-gchar*" />
         <parameters>
           <parameter name="transition" type="GstStateChange" />
+        </parameters>
+      </method>
+      <method name="StateChangeReturnGetName" cname="gst_state_change_return_get_name" shared="true" version="1.28">
+        <return-type type="const-gchar*" />
+        <parameters>
+          <parameter name="state_ret" type="GstStateChangeReturn" />
+        </parameters>
+      </method>
+      <method name="StateGetName" cname="gst_state_get_name" shared="true" version="1.28">
+        <return-type type="const-gchar*" />
+        <parameters>
+          <parameter name="state" type="GstState" />
         </parameters>
       </method>
       <method name="StaticCapsGetType" cname="gst_static_caps_get_type" shared="true">
@@ -13420,15 +13443,15 @@
       <method name="Init" cname="gst_init" shared="true" hidden="true">
         <return-type type="void" array_index="1" />
         <parameters>
-          <parameter allow-none="1" name="argc" type="gint*" owned="true" pass_as="ref" array_index="1" />
-          <parameter allow-none="1" name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*" />
+          <parameter name="argc" type="gint*" owned="true" pass_as="ref" array_index="1" />
+          <parameter name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*" />
         </parameters>
       </method>
       <method name="InitCheck" cname="gst_init_check" shared="true" hidden="true">
         <return-type type="gboolean" array_index="1" />
         <parameters throws="1">
-          <parameter allow-none="1" name="argc" type="gint*" owned="true" pass_as="ref" array_index="1" />
-          <parameter allow-none="1" name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*" />
+          <parameter name="argc" type="gint*" owned="true" pass_as="ref" array_index="1" />
+          <parameter name="argv" type="char****" owned="true" pass_as="ref" array="true" array_length_param_index="0" element_type="gchar*" />
           <parameter name="error" type="GError**" />
         </parameters>
       </method>
@@ -14651,8 +14674,8 @@
       <method name="UtilSimplifyFraction" cname="gst_util_simplify_fraction" shared="true" version="1.24">
         <return-type type="void" />
         <parameters>
-          <parameter name="numerator" type="gint" />
-          <parameter name="denominator" type="gint" />
+          <parameter name="numerator" type="gint*" owned="true" pass_as="ref" />
+          <parameter name="denominator" type="gint*" owned="true" pass_as="ref" />
           <parameter name="n_terms" type="guint" />
           <parameter name="threshold" type="guint" />
         </parameters>
@@ -26080,7 +26103,7 @@
         <parameters />
       </method>
       <method name="GetUrl" cname="gst_rtsp_connection_get_url">
-        <return-type type="GstRTSPUrl*" owned="true">
+        <return-type type="GstRTSPUrl*">
           <warning>missing glib:type-name</warning>
         </return-type>
         <parameters />
