@@ -823,6 +823,10 @@ struct _GstH265ShortTermRefPicSet
   guint8 delta_idx_minus1;
   guint8 delta_rps_sign;
   guint16 abs_delta_rps_minus1;
+  guint8 use_delta_flag[16];
+  guint8 used_by_curr_pic_flag[16];
+  guint32 delta_poc_s0_minus1[16];
+  guint32 delta_poc_s1_minus1[16];
 
   /* calculated values */
   guint8 NumDeltaPocs;
