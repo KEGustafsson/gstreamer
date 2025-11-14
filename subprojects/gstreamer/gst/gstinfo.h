@@ -1325,7 +1325,6 @@ GST_API GstDebugLevel            _gst_debug_min;
 #define GST_CTX_LOG_OBJECT(ctx,object,...)              GST_CTX_LEVEL_LOG(ctx,GST_LEVEL_LOG,object,__VA_ARGS__)
 #define GST_CTX_FIXME_OBJECT(ctx,object,...)            GST_CTX_LEVEL_LOG(ctx,GST_LEVEL_FIXME,object,__VA_ARGS__)
 #define GST_CTX_TRACE_OBJECT(ctx,object,...)            GST_CTX_LEVEL_LOG(ctx,GST_LEVEL_TRACE,object,__VA_ARGS__)
-#define GST_CTX_MEMDUMP_OBJECT(ctx,object,...)          GST_CTX_LEVEL_LOG(ctx,GST_LEVEL_MEMDUMP,object,__VA_ARGS__)
 
 /* Context-based debug macros for IDs */
 #define GST_CTX_LEVEL_LOG_ID(ctx,level,id,...) \
@@ -1344,7 +1343,6 @@ GST_API GstDebugLevel            _gst_debug_min;
 #define GST_CTX_LOG_ID(ctx,id,...)              GST_CTX_LEVEL_LOG_ID(ctx,GST_LEVEL_LOG,id,__VA_ARGS__)
 #define GST_CTX_FIXME_ID(ctx,id,...)            GST_CTX_LEVEL_LOG_ID(ctx,GST_LEVEL_FIXME,id,__VA_ARGS__)
 #define GST_CTX_TRACE_ID(ctx,id,...)            GST_CTX_LEVEL_LOG_ID(ctx,GST_LEVEL_TRACE,id,__VA_ARGS__)
-#define GST_CTX_MEMDUMP_ID(ctx,id,...)          GST_CTX_LEVEL_LOG_ID(ctx,GST_LEVEL_MEMDUMP,id,__VA_ARGS__)
 
 /* No object, no id */
 #define GST_CTX_ERROR(ctx,...)                          GST_CTX_ERROR_OBJECT(ctx,NULL,__VA_ARGS__)
@@ -1354,7 +1352,6 @@ GST_API GstDebugLevel            _gst_debug_min;
 #define GST_CTX_LOG(ctx,...)                            GST_CTX_LOG_OBJECT(ctx,NULL,__VA_ARGS__)
 #define GST_CTX_FIXME(ctx,...)                          GST_CTX_FIXME_OBJECT(ctx,NULL,__VA_ARGS__)
 #define GST_CTX_TRACE(ctx,...)                          GST_CTX_TRACE_OBJECT(ctx,NULL,__VA_ARGS__)
-#define GST_CTX_MEMDUMP(ctx,...)                        GST_CTX_MEMDUMP_OBJECT(ctx,NULL,__VA_ARGS__)
 
 #define GST_LOG_CONTEXT_STATIC_DEFINE(name, flags, ...) \
   static GstLogContext *name = NULL; \
@@ -1382,17 +1379,99 @@ GST_API GstDebugLevel            _gst_debug_min;
       var = gst_log_context_builder_build(builder); \
     } G_STMT_END;
 
+/* Automatic context-based once debug macros */
 
+/**
+ * GST_CAT_LEVEL_LOG_ONCE:
+ * @cat: category to use
+ * @level: the severity of the message
+ * @object: (allow-none): the #GObject the message belongs to or %NULL if none
+ * @...: A printf-style message to output
+ *
+ * Outputs a debugging message once. This is the most general macro for
+ * outputting debugging messages. You will probably want to use one of the
+ * ones described below.
+ *
+ * There is no need to finish the end of the debug message with a newline
+ * character, a newline character will be added automatically.
+ *
+ * Since: 1.28
+ */
+#define GST_CAT_LEVEL_LOG_ONCE(cat,level,object,...) G_STMT_START{	    \
+  if (G_UNLIKELY (((level) <= GST_LEVEL_MAX) && ((level) <= _gst_debug_min))) {	\
+    _gst_debug_log_once ((cat), (level), __FILE__, GST_FUNCTION, __LINE__,  \
+        (GObject *) (object), __VA_ARGS__);				    \
+  }									    \
+}G_STMT_END
 
+/* With specified category and object */
+#define GST_CAT_ERROR_ONCE_OBJECT(cat,obj,...)    GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_ERROR,   obj,__VA_ARGS__)
+#define GST_CAT_WARNING_ONCE_OBJECT(cat,obj,...)  GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_WARNING, obj,__VA_ARGS__)
+#define GST_CAT_INFO_ONCE_OBJECT(cat,obj,...)     GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_INFO,    obj,__VA_ARGS__)
+#define GST_CAT_DEBUG_ONCE_OBJECT(cat,obj,...)	  GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_DEBUG,   obj,__VA_ARGS__)
+#define GST_CAT_LOG_ONCE_OBJECT(cat,obj,...)	  GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_LOG,     obj,__VA_ARGS__)
+#define GST_CAT_FIXME_ONCE_OBJECT(cat,obj,...)	  GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_FIXME,   obj,__VA_ARGS__)
+#define GST_CAT_TRACE_ONCE_OBJECT(cat,obj,...)	  GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_TRACE,   obj,__VA_ARGS__)
 
+/* With specified category and no object */
+#define GST_CAT_ERROR_ONCE(cat,...)   GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_ERROR,   NULL,__VA_ARGS__)
+#define GST_CAT_WARNING_ONCE(cat,...) GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_WARNING, NULL,__VA_ARGS__)
+#define GST_CAT_INFO_ONCE(cat,...)    GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_INFO,    NULL,__VA_ARGS__)
+#define GST_CAT_DEBUG_ONCE(cat,...)   GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_DEBUG,   NULL,__VA_ARGS__)
+#define GST_CAT_LOG_ONCE(cat,...)     GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_LOG,     NULL,__VA_ARGS__)
+#define GST_CAT_FIXME_ONCE(cat,...)   GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_FIXME,   NULL,__VA_ARGS__)
+#define GST_CAT_TRACE_ONCE(cat,...)   GST_CAT_LEVEL_LOG_ONCE(cat,GST_LEVEL_TRACE,   NULL,__VA_ARGS__)
 
+/* With default category and specified object */
+#define GST_ERROR_ONCE_OBJECT(object,...)   GST_CAT_LEVEL_LOG_ONCE(GST_CAT_DEFAULT,GST_LEVEL_ERROR,object,__VA_ARGS__)
+#define GST_WARNING_ONCE_OBJECT(object,...) GST_CAT_LEVEL_LOG_ONCE(GST_CAT_DEFAULT,GST_LEVEL_WARNING,object,__VA_ARGS__)
+#define GST_INFO_ONCE_OBJECT(object,...)    GST_CAT_LEVEL_LOG_ONCE(GST_CAT_DEFAULT,GST_LEVEL_INFO,object,__VA_ARGS__)
+#define GST_DEBUG_ONCE_OBJECT(object,...)   GST_CAT_LEVEL_LOG_ONCE(GST_CAT_DEFAULT,GST_LEVEL_DEBUG,object,__VA_ARGS__)
+#define GST_LOG_ONCE_OBJECT(object,...)     GST_CAT_LEVEL_LOG_ONCE(GST_CAT_DEFAULT,GST_LEVEL_LOG,object,__VA_ARGS__)
+#define GST_FIXME_ONCE_OBJECT(object,...)   GST_CAT_LEVEL_LOG_ONCE(GST_CAT_DEFAULT,GST_LEVEL_FIXME,object,__VA_ARGS__)
+#define GST_TRACE_ONCE_OBJECT(object,...)   GST_CAT_LEVEL_LOG_ONCE(GST_CAT_DEFAULT,GST_LEVEL_TRACE,object,__VA_ARGS__)
 
+/**
+ * GST_CAT_LEVEL_LOG_ONCE_ID:
+ * @cat: category to use
+ * @level: the severity of the message
+ * @id: (transfer none) (allow-none): the identifier of the object this message
+ *     relates to, or %NULL if none
+ * @...: A printf-style message to output
+ *
+ * Outputs a debugging message once. This is the most general macro for
+ * outputting debugging messages. You will probably want to use one of the
+ * ones described below.
+ *
+ * There is no need to finish the end of the debug message with a newline
+ * character, a newline character will be added automatically.
+ *
+ * Since: 1.28
+ */
+#define GST_CAT_LEVEL_LOG_ONCE_ID(cat,level,id,...) G_STMT_START{	      \
+  if (G_UNLIKELY (((level) <= GST_LEVEL_MAX) && ((level) <= _gst_debug_min))) { \
+    _gst_debug_log_once_id ((cat), (level), __FILE__, GST_FUNCTION, __LINE__, \
+	(id), __VA_ARGS__);				                      \
+  }									      \
+}G_STMT_END
 
+/* With ids */
+#define GST_ERROR_ONCE_ID(id,...)     GST_CTX_LEVEL_LOG_ONCE_ID(GST_CAT_DEFAULT,GST_LEVEL_ERROR,id,__VA_ARGS__)
+#define GST_WARNING_ONCE_ID(id,...)   GST_CTX_LEVEL_LOG_ONCE_ID(GST_CAT_DEFAULT,GST_LEVEL_WARNING,id,__VA_ARGS__)
+#define GST_INFO_ONCE_ID(id,...)      GST_CTX_LEVEL_LOG_ONCE_ID(GST_CAT_DEFAULT,GST_LEVEL_INFO,id,__VA_ARGS__)
+#define GST_DEBUG_ONCE_ID(id,...)     GST_CTX_LEVEL_LOG_ONCE_ID(GST_CAT_DEFAULT,GST_LEVEL_DEBUG,id,__VA_ARGS__)
+#define GST_LOG_ONCE_ID(id,...)       GST_CTX_LEVEL_LOG_ONCE_ID(GST_CAT_DEFAULT,GST_LEVEL_LOG,id,__VA_ARGS__)
+#define GST_FIXME_ONCE_ID(id,...)     GST_CTX_LEVEL_LOG_ONCE_ID(GST_CAT_DEFAULT,GST_LEVEL_FIXME,id,__VA_ARGS__)
+#define GST_TRACE_ONCE_ID(id,...)     GST_CTX_LEVEL_LOG_ONCE_ID(GST_CAT_DEFAULT,GST_LEVEL_TRACE,id,__VA_ARGS__)
 
-
-
-
-
+/* No object, no id */
+#define GST_ERROR_ONCE(...)                 GST_ERROR_ONCE_OBJECT(NULL,__VA_ARGS__)
+#define GST_WARNING_ONCE(...)               GST_WARNING_ONCE_OBJECT(NULL,__VA_ARGS__)
+#define GST_INFO_ONCE(...)                  GST_INFO_ONCE_OBJECT(NULL,__VA_ARGS__)
+#define GST_DEBUG_ONCE(...)                 GST_DEBUG_ONCE_OBJECT(NULL,__VA_ARGS__)
+#define GST_LOG_ONCE(...)                   GST_LOG_ONCE_OBJECT(NULL,__VA_ARGS__)
+#define GST_FIXME_ONCE(...)                 GST_FIXME_ONCE_OBJECT(NULL,__VA_ARGS__)
+#define GST_TRACE_ONCE(...)                 GST_TRACE_ONCE_OBJECT(NULL,__VA_ARGS__)
 
 /********** function pointer stuff **********/
 
@@ -1560,7 +1639,6 @@ GST_API GstDebugLevel            _gst_debug_min;
 #define GST_CTX_LOG_OBJECT(ctx,object,...)              G_STMT_START{ }G_STMT_END
 #define GST_CTX_FIXME_OBJECT(ctx,object,...)            G_STMT_START{ }G_STMT_END
 #define GST_CTX_TRACE_OBJECT(ctx,object,...)            G_STMT_START{ }G_STMT_END
-#define GST_CTX_MEMDUMP_OBJECT(ctx,object,...)          G_STMT_START{ }G_STMT_END
 
 /* With IDs */
 #define GST_CTX_ERROR_ID(ctx,id,...)            G_STMT_START{ }G_STMT_END
@@ -1570,7 +1648,6 @@ GST_API GstDebugLevel            _gst_debug_min;
 #define GST_CTX_LOG_ID(ctx,id,...)              G_STMT_START{ }G_STMT_END
 #define GST_CTX_FIXME_ID(ctx,id,...)            G_STMT_START{ }G_STMT_END
 #define GST_CTX_TRACE_ID(ctx,id,...)            G_STMT_START{ }G_STMT_END
-#define GST_CTX_MEMDUMP_ID(ctx,id,...)          G_STMT_START{ }G_STMT_END
 
 /* Without objects */
 #define GST_CTX_ERROR(ctx,...)                          G_STMT_START{ }G_STMT_END
@@ -1580,7 +1657,6 @@ GST_API GstDebugLevel            _gst_debug_min;
 #define GST_CTX_LOG(ctx,...)                            G_STMT_START{ }G_STMT_END
 #define GST_CTX_FIXME(ctx,...)                          G_STMT_START{ }G_STMT_END
 #define GST_CTX_TRACE(ctx,...)                          G_STMT_START{ }G_STMT_END
-#define GST_CTX_MEMDUMP(ctx,...)                        G_STMT_START{ }G_STMT_END
 
 /* Log context macros are no-ops when debugging is disabled */
 
@@ -1773,6 +1849,24 @@ void gst_debug_log_id_literal_with_context      (GstLogContext *ctx,
                                                  gint line,
                                                  const gchar *id,
                                                  const gchar *message);
+
+GST_API
+void _gst_debug_log_once                        (GstDebugCategory * category,
+                                                 GstDebugLevel level,
+                                                 const gchar * file,
+                                                 const gchar * function,
+                                                 gint line,
+                                                 GObject * object,
+                                                 const gchar * format, ...) G_GNUC_PRINTF(7, 8);
+
+GST_API
+void _gst_debug_log_once_id                     (GstDebugCategory * category,
+                                                 GstDebugLevel level,
+                                                 const gchar * file,
+                                                 const gchar * function,
+                                                 gint line,
+                                                 const gchar * id,
+                                                 const gchar * format, ...) G_GNUC_PRINTF(7, 8);
 
 /* Builder pattern API */
 GST_API
@@ -2047,17 +2141,6 @@ GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilde
  * Since: 1.28
  */
 
-/**
- * GST_CTX_MEMDUMP_OBJECT:
- * @ctx: #GstLogContext to use
- * @object: (nullable): a #GObject or %NULL
- * @...: format string and optional arguments, followed by optional context
- *
- * Logs a memory dump message in the specified context.
- *
- * Since: 1.28
- */
-
 /* Similar macros for non-object logging */
 
 /**
@@ -2144,16 +2227,6 @@ GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilde
  * Since: 1.28
  */
 
-/**
- * GST_CTX_MEMDUMP:
- * @ctx: #GstLogContext to use
- * @...: format string and optional arguments, followed by optional context
- *
- * Logs a memory dump message in the specified context.
- *
- * Since: 1.28
- */
-
 /* Similar macros for object ID logging */
 
 /**
@@ -2229,17 +2302,6 @@ GstLogContext*        gst_log_context_builder_build         (GstLogContextBuilde
  * @id: (nullable): an object ID or %NULL
  *
  * Logs a trace message in the specified context.
- *
- * Since: 1.28
- */
-
-/**
- * GST_CTX_MEMDUMP_ID:
- * @ctx: #GstLogContext to use
- * @...: format string and optional arguments, followed by optional context
- * @id: (nullable): an object ID or %NULL
- *
- * Logs a memory dump message in the specified context.
  *
  * Since: 1.28
  */
