@@ -876,7 +876,6 @@ _remove_render_spdif_callback (GstCoreAudio * core_audio)
 
   /* We're deactivated.. */
   core_audio->procID = 0;
-  core_audio->io_proc_needs_deactivation = FALSE;
   core_audio->io_proc_active = FALSE;
 }
 
@@ -901,8 +900,6 @@ _io_proc_spdif_start (GstCoreAudio * core_audio)
     }
     core_audio->io_proc_active = TRUE;
   }
-
-  core_audio->io_proc_needs_deactivation = FALSE;
 
   /* Start device */
   status = AudioDeviceStart (core_audio->device_id, core_audio->procID);
@@ -1005,12 +1002,9 @@ gst_core_audio_pause_processing_impl (GstCoreAudio * core_audio)
     GST_DEBUG_OBJECT (core_audio,
         "osx ring buffer pause ioproc: %p device_id %lu",
         core_audio->element->io_proc, (gulong) core_audio->device_id);
+
     if (core_audio->io_proc_active) {
-      /* CoreAudio isn't threadsafe enough to do this here;
-       * we must deactivate the render callback elsewhere. See:
-       * http://lists.apple.com/archives/Coreaudio-api/2006/Mar/msg00010.html
-       */
-      core_audio->io_proc_needs_deactivation = TRUE;
+      gst_core_audio_remove_render_callback (core_audio);
     }
   }
   return TRUE;
