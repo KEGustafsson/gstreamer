@@ -12030,6 +12030,196 @@ qtdemux_parse_stereo_svmi_atom (GstQTDemux * qtdemux, QtDemuxStream * stream,
 
 typedef enum
 {
+  MHAC_OK,
+  MHAC_CORRUPTED_DATA,
+  MHAC_UNSUPPORTED_VERSION
+} ParseMHAConfigResult;
+
+static ParseMHAConfigResult
+qtdemux_parse_mhaC_box (GstQTDemux * qtdemux, const guint8 * stsd_entry_data,
+    int offset, GstCaps *caps, gboolean mhaC_is_optional, const gchar *
+    sample_entry_name)
+{
+  gint len;
+  guint32 mhaC_size, mhaC_fourcc;
+  guint8 configuration_version;
+  guint8 profile_level_indication;
+  guint8 reference_channel_layout;
+  guint16 mpegh3da_config_length;
+  const guint8 *mpegh3da_config_data;
+  GstBuffer *mpegh3da_config_buf;
+  GstByteReader byte_reader;
+  /* The minimum mhaC box size is 8 bytes; 4 bytes
+   * for the FourCC, 4 bytes for the box size. */
+  const gint MINIMUM_MHAC_BOX_SIZE = 4 + 4;
+
+  len = QT_UINT32 (stsd_entry_data) - offset;
+
+  if (G_UNLIKELY (len < MINIMUM_MHAC_BOX_SIZE)) {
+    if (!mhaC_is_optional) {
+      GST_ERROR_OBJECT (qtdemux, "%s sample entry does not contain sufficient"
+          " data for the mhaC box fourcc and size", sample_entry_name);
+      return MHAC_CORRUPTED_DATA;
+    } else {
+      return MHAC_OK;
+    }
+  }
+
+  gst_byte_reader_init (&byte_reader, stsd_entry_data + offset, len);
+
+  /* Check that this indeed is an mhaC box. */
+
+  if (!gst_byte_reader_get_uint32_be (&byte_reader, &mhaC_size)) {
+    GST_ERROR_OBJECT (qtdemux, "Failed to read mhaC box size");
+    return MHAC_CORRUPTED_DATA;
+  }
+
+  if (G_UNLIKELY (mhaC_size > len || mhaC_size < MINIMUM_MHAC_BOX_SIZE)) {
+    GST_ERROR_OBJECT (qtdemux, "Invalid mhaC box size: %u", mhaC_size);
+    return MHAC_CORRUPTED_DATA;
+  }
+
+  if (!gst_byte_reader_get_uint32_be (&byte_reader, &mhaC_fourcc)) {
+    GST_ERROR_OBJECT (qtdemux, "Failed to read mhaC box fourCC");
+    return MHAC_CORRUPTED_DATA;
+  }
+
+  /* Using GUINT32_TO_BE (), since FOURCC_mhaC is defined by using
+   * GST_MAKE_FOURCC (), which encodes the FourCC in host byte order,
+   * while MP4 encodes FourCC in big endian order. */
+  if (G_UNLIKELY (mhaC_fourcc != GUINT32_TO_BE (FOURCC_mhaC))) {
+    if (!mhaC_is_optional) {
+      GST_ERROR_OBJECT (qtdemux, "%s sample entry does not contain"
+          " mhaC configuration box; actual fourCC: %" GST_FOURCC_FORMAT
+          " size: %" G_GUINT32_FORMAT, sample_entry_name,
+          GST_FOURCC_ARGS (mhaC_fourcc), mhaC_size);
+      return MHAC_CORRUPTED_DATA;
+    } else {
+      return MHAC_OK;
+    }
+  }
+
+  GST_DEBUG_OBJECT (qtdemux, "found MPEG-H 3D audio mhaC "
+      "configuration box; size: %" G_GUINT32_FORMAT, mhaC_size);
+
+  /* These values (documented in ISO/IEC 23008-3, subclause 20.4.2) are
+   * read here:
+   *
+   * - configuration version (1 byte)
+   * - MPEG-H 3D audio profile level indication (1 byte)
+   * - reference channel layout (1 byte)
+   * - MPEG-H 3D audio configuration length (2 bytes)
+   *
+   * The data past the configuration length is the MPEG-H 3D audio
+   * configuration data, and added to the caps as codec data.
+   */
+
+  if (!gst_byte_reader_get_uint8 (&byte_reader, &configuration_version)) {
+    GST_ERROR_OBJECT (qtdemux, "Failed to read mhaC configuration version");
+    return MHAC_CORRUPTED_DATA;
+  }
+  if (configuration_version != 1) {
+    GST_INFO_OBJECT (qtdemux, "mhaC configuration box version "
+        "is %d, which is unsupported (expected version 1)",
+        (gint)configuration_version);
+    return MHAC_UNSUPPORTED_VERSION;
+  }
+
+  /* These profile levels are defined in ISO/IEC 23008-3, subclause 5.3.2.
+   * Levels always start at 1 in the specification. The indication byte
+   * encodes them in ranges. 0x01 - 0x05 Are levels 1 to 5 of the main
+   * profile, 0x06 - 0x0A are levels 1 to 5 of the high profile etc. */
+  if (!gst_byte_reader_get_uint8 (&byte_reader, &profile_level_indication)) {
+    GST_ERROR_OBJECT (qtdemux, "Failed to read mhaC profile level indication");
+    return MHAC_CORRUPTED_DATA;
+  }
+  switch (profile_level_indication) {
+    case 0x01:
+    case 0x02:
+    case 0x03:
+    case 0x04:
+    case 0x05:
+      gst_caps_set_simple (caps, "profile", G_TYPE_STRING, "main",
+          "level", G_TYPE_INT, profile_level_indication - 0x00, NULL);
+      break;
+    case 0x06:
+    case 0x07:
+    case 0x08:
+    case 0x09:
+    case 0x0A:
+      gst_caps_set_simple (caps, "profile", G_TYPE_STRING, "high",
+          "level", G_TYPE_INT, profile_level_indication - 0x05, NULL);
+      break;
+    case 0x0B:
+    case 0x0C:
+    case 0x0D:
+    case 0x0E:
+    case 0x0F:
+      gst_caps_set_simple (caps, "profile", G_TYPE_STRING,
+          "low-complexity", "level", G_TYPE_INT,
+          profile_level_indication - 0x0A, NULL);
+      break;
+    case 0x10:
+    case 0x11:
+    case 0x12:
+    case 0x13:
+    case 0x14:
+      gst_caps_set_simple (caps, "profile", G_TYPE_STRING, "baseline",
+          "level", G_TYPE_INT, profile_level_indication - 0x0F, NULL);
+      break;
+    default:
+      GST_INFO_OBJECT (qtdemux, "mhaC configuration box audio profile level "
+          "indication %#x is not supported", (gint)profile_level_indication);
+      return MHAC_UNSUPPORTED_VERSION;
+  }
+
+  /* This layout is defined in ISO/IEC 23091-3. It is added to the caps
+   * as information about the MPEG-H content, but it is important to note
+   * that this value is _not_ the same as a channel count, and deriving
+   * a channel count out of it is not correct. */
+  if (!gst_byte_reader_get_uint8 (&byte_reader, &reference_channel_layout)) {
+    GST_ERROR_OBJECT (qtdemux, "Failed to read mhaC reference channel "
+        "layout");
+    return MHAC_CORRUPTED_DATA;
+  }
+  GST_DEBUG_OBJECT (qtdemux, "mhaC configuration box reference channel "
+      "layout: %d", (gint) reference_channel_layout);
+  gst_caps_set_simple (caps, "ref-channel-layout", G_TYPE_INT,
+      (gint) reference_channel_layout, NULL);
+
+  if (!gst_byte_reader_get_uint16_be (&byte_reader, &mpegh3da_config_length)) {
+    GST_ERROR_OBJECT (qtdemux, "Failed to read mhaC configuration length");
+    return MHAC_CORRUPTED_DATA;
+  }
+  if (G_UNLIKELY (mpegh3da_config_length == 0)) {
+    GST_WARNING_OBJECT (qtdemux, "mhaC configuration box contains"
+        " invalid configuration length 0");
+    return MHAC_CORRUPTED_DATA;
+  }
+
+  GST_DEBUG_OBJECT (qtdemux, "reading mpegh3da config data with %"
+      G_GUINT16_FORMAT " byte(s) and adding it to caps as codec_data",
+      mpegh3da_config_length);
+
+  if (!gst_byte_reader_get_data (&byte_reader, mpegh3da_config_length,
+      &mpegh3da_config_data)) {
+    GST_ERROR_OBJECT (qtdemux, "Failed to read mhaC configuration data");
+    return MHAC_CORRUPTED_DATA;
+  }
+  mpegh3da_config_buf = gst_buffer_new_memdup (mpegh3da_config_data,
+      mpegh3da_config_length);
+  gst_caps_set_simple (caps, "codec_data", GST_TYPE_BUFFER,
+      mpegh3da_config_buf, NULL);
+  gst_buffer_unref (mpegh3da_config_buf);
+
+  GST_DEBUG_OBJECT (qtdemux, "Resulting caps: %" GST_PTR_FORMAT,
+      caps);
+
+  return MHAC_OK;
+}
+
+typedef enum
+{
   // ISO/IEC 23001-17 Table 1 - Component Types
   COMPONENT_MONOCHROME = 0,     // Gray
   COMPONENT_Y = 1,              // Luma: Y
@@ -16351,6 +16541,35 @@ qtdemux_parse_trak (GstQTDemux * qtdemux, GNode * trak, guint32 * mvhd_matrix)
           }
           break;
         }
+        case FOURCC_mha1:
+        {
+          switch (qtdemux_parse_mhaC_box (qtdemux, stsd_entry_data,
+                  offset, entry->caps, FALSE, "mha1")) {
+            case MHAC_CORRUPTED_DATA:
+              goto corrupt_file;
+            case MHAC_UNSUPPORTED_VERSION:
+              goto unknown_stream;
+            default:
+              break;
+          }
+          break;
+        }
+        case FOURCC_mhm1:
+        {
+          /* mhaC boxes are optional in mhm1 sample entries, since
+           * these contain MHAS audio data, and MHAS has in-band
+           * configuration data. */
+          switch (qtdemux_parse_mhaC_box (qtdemux, stsd_entry_data,
+                  offset, entry->caps, TRUE, "mhm1")) {
+            case MHAC_CORRUPTED_DATA:
+              goto corrupt_file;
+            case MHAC_UNSUPPORTED_VERSION:
+              goto unknown_stream;
+            default:
+              break;
+          }
+          break;
+        }
         case FOURCC_opus:
         {
           guint8 *channel_mapping = NULL;
@@ -19319,6 +19538,19 @@ qtdemux_audio_caps (GstQTDemux * qtdemux, QtDemuxStream * stream,
       caps = gst_caps_new_empty_simple ("audio/x-ac4");
       break;
     }
+    case FOURCC_mha1:
+      /* There is currently no MIME type for MPEG-H mha1 data,
+       * so use audio/x-mha1 as media type. */
+      _codec ("MPEG-H 3D audio, mha1 samples");
+      caps = gst_caps_new_simple ("audio/x-mha1",
+          "framed", G_TYPE_BOOLEAN, TRUE, NULL);
+      break;
+    case FOURCC_mhm1:
+      /* audio/mhas is an IANA registered MIME type. */
+      _codec ("MPEG-H 3D audio stream, mhm1 samples");
+      caps = gst_caps_new_simple ("audio/mhas",
+          "framed", G_TYPE_BOOLEAN, TRUE, NULL);
+      break;
     case GST_MAKE_FOURCC ('q', 't', 'v', 'r'):
       /* ? */
     default:
