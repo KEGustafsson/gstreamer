@@ -179,13 +179,6 @@ gst_va_encoder_get_property (GObject * object, guint prop_id, GValue * value,
 }
 
 static void
-gst_va_encoder_init (GstVaEncoder * self)
-{
-  self->profile = VAProfileNone;
-  self->config = VA_INVALID_ID;
-}
-
-static void
 gst_va_encoder_reset (GstVaEncoder * self)
 {
   self->profile = VAProfileNone;
@@ -195,6 +188,12 @@ gst_va_encoder_reset (GstVaEncoder * self)
   self->coded_width = 0;
   self->coded_height = 0;
   self->codedbuf_size = 0;
+}
+
+static void
+gst_va_encoder_init (GstVaEncoder * self)
+{
+  gst_va_encoder_reset (self);
 }
 
 static inline gboolean
@@ -399,6 +398,9 @@ gst_va_encoder_open (GstVaEncoder * self, VAProfile profile,
 
   g_return_val_if_fail (GST_IS_VA_ENCODER (self), FALSE);
   g_return_val_if_fail (codedbuf_size > 0, FALSE);
+  g_return_val_if_fail (profile != VAProfileNone, FALSE);
+  g_return_val_if_fail (video_format != GST_VIDEO_FORMAT_UNKNOWN, FALSE);
+  g_return_val_if_fail (rc_ctrl > 0, FALSE);
 
   if (gst_va_encoder_is_open (self))
     return TRUE;
@@ -1205,8 +1207,8 @@ gst_va_encode_picture_new (GstVaEncoder * self, GstBuffer * raw_buffer)
     .flags = GST_BUFFER_POOL_ACQUIRE_FLAG_DONTWAIT,
   };
 
-  g_return_val_if_fail (self && GST_IS_VA_ENCODER (self), NULL);
-  g_return_val_if_fail (raw_buffer && GST_IS_BUFFER (raw_buffer), NULL);
+  g_return_val_if_fail (GST_IS_VA_ENCODER (self), NULL);
+  g_return_val_if_fail (GST_IS_BUFFER (raw_buffer), NULL);
 
   GST_OBJECT_LOCK (self);
 
