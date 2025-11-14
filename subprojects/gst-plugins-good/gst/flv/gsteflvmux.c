@@ -28,7 +28,8 @@
  * advanced codecs in FOURCC format as per Enhanced RTMP (V2) specification.
  *
  * Note:
- * The `audio` pad can only send the data in legacy FLV format and the `audio_%u` can only send it in the Enhanced FLV format.
+ * The `audio` pad will stream the data in legacy FLV format by default.It will stream the data in Extended FLV format
+ * if the pad property `enhanced` is set to TRUE. The `audio_%u` will only stream in the Extended FLV format.
  * So it is important to specify the corresponding pad template while linking pads using `gst_element_link_pads` or `_parse_launch`.
  * Failing to specify the pad template can result in sending the data in the wrong FLV format.
  *
@@ -42,6 +43,8 @@
  *    audiotestsrc !  fdkaacenc ! mux.audio_1
  * ```
  *
+ * Note that the VOD track needs to be in enhanced FLV format and the track index has to be a non-zero value for the Twitch to accept it.
+ *
  * Since: 1.28
  */
 
@@ -51,17 +54,23 @@
 
 #include "gstflvelements.h"
 #include "gsteflvmux.h"
+#include "flvdefs.h"
+enum
+{
+  PROP_PAD_0,
+  PROP_PAD_ENHANCED
+};
 
+#define DEFAULT_PAD_ENHANCED (FALSE)
+
+#define gst_eflv_mux_parent_class parent_class
 
 GST_DEBUG_CATEGORY_STATIC (eflvmux_debug);
 #define GST_CAT_DEFAULT eflvmux_debug
 
-G_DEFINE_TYPE_WITH_CODE (GstEFlvMux, gst_eflv_mux, GST_TYPE_FLV_MUX,
-    G_IMPLEMENT_INTERFACE (GST_TYPE_TAG_SETTER, NULL));
-GST_ELEMENT_REGISTER_DEFINE_WITH_CODE (eflvmux, "eflvmux",
-    GST_RANK_PRIMARY, GST_TYPE_EFLV_MUX, flv_element_init (plugin));
+G_DEFINE_TYPE (GstEFlvMuxPad, gst_eflv_mux_pad, GST_TYPE_FLV_MUX_PAD);
 
-static GstStaticPadTemplate audiosink_templ =
+static GstStaticPadTemplate multitrack_audiosink_templ =
     GST_STATIC_PAD_TEMPLATE ("audio_%u",
     GST_PAD_SINK,
     GST_PAD_REQUEST,
@@ -70,14 +79,88 @@ static GstStaticPadTemplate audiosink_templ =
         "audio/mpeg, mpegversion = (int) { 4, 2 }, stream-format = (string) raw; ")
     );
 
+static GstStaticPadTemplate multitrack_videosink_templ =
+    GST_STATIC_PAD_TEMPLATE ("video_%u",
+    GST_PAD_SINK,
+    GST_PAD_REQUEST,
+    GST_STATIC_CAPS ("video/x-h264, stream-format=avc;"
+        "video/x-h265, stream-format=hvc1;")
+    );
+
+static GstStaticPadTemplate audiosink_templ = GST_STATIC_PAD_TEMPLATE ("audio",
+    GST_PAD_SINK,
+    GST_PAD_REQUEST,
+    GST_STATIC_CAPS (LEGACY_FLV_AUDIO_CAPS)
+    );
+
+static GstStaticPadTemplate videosink_templ = GST_STATIC_PAD_TEMPLATE ("video",
+    GST_PAD_SINK,
+    GST_PAD_REQUEST,
+    GST_STATIC_CAPS (LEGACY_FLV_VIDEO_CAPS FLV_ENHANCED_VIDEO_CAPS)
+    );
+
+
+G_DEFINE_TYPE (GstEFlvMux, gst_eflv_mux, GST_TYPE_FLV_MUX);
+GST_ELEMENT_REGISTER_DEFINE_WITH_CODE (eflvmux, "eflvmux",
+    GST_RANK_PRIMARY, GST_TYPE_EFLV_MUX, flv_element_init (plugin));
+
+static GstPad *
+gst_eflv_mux_request_new_pad (GstElement * element, GstPadTemplate * templ,
+    const gchar * req_name, const GstCaps * caps)
+{
+  GstPad *newpad;
+
+  newpad = (GstPad *)
+      GST_ELEMENT_CLASS (parent_class)->request_new_pad (element,
+      templ, req_name, caps);
+
+  if (newpad == NULL)
+    goto could_not_create;
+
+  gst_child_proxy_child_added (GST_CHILD_PROXY (element), G_OBJECT (newpad),
+      GST_OBJECT_NAME (newpad));
+
+  return newpad;
+
+could_not_create:
+  {
+    GST_DEBUG_OBJECT (element, "could not create/add pad");
+    return NULL;
+  }
+}
+
+static void
+gst_eflv_mux_release_pad (GstElement * element, GstPad * pad)
+{
+  GstEFlvMux *eflv_mux;
+
+  eflv_mux = (GstEFlvMux *) (element);
+
+  GST_DEBUG_OBJECT (eflv_mux, "release pad %s:%s", GST_DEBUG_PAD_NAME (pad));
+
+  gst_child_proxy_child_removed (GST_CHILD_PROXY (eflv_mux), G_OBJECT (pad),
+      GST_OBJECT_NAME (pad));
+
+  GST_ELEMENT_CLASS (parent_class)->release_pad (element, pad);
+}
+
 static void
 gst_eflv_mux_class_init (GstEFlvMuxClass * klass)
 {
-  GstElementClass *gstelement_class;
-  gstelement_class = (GstElementClass *) klass;
+  GstElementClass *gstelement_class = (GstElementClass *) klass;
+
+  gstelement_class->request_new_pad = gst_eflv_mux_request_new_pad;
+  gstelement_class->release_pad = gst_eflv_mux_release_pad;
 
   gst_element_class_add_static_pad_template_with_gtype (gstelement_class,
-      &audiosink_templ, GST_TYPE_FLV_MUX_PAD);
+      &multitrack_audiosink_templ, GST_TYPE_FLV_MUX_PAD);
+  gst_element_class_add_static_pad_template_with_gtype (gstelement_class,
+      &multitrack_videosink_templ, GST_TYPE_FLV_MUX_PAD);
+
+  gst_element_class_add_static_pad_template_with_gtype (gstelement_class,
+      &audiosink_templ, GST_TYPE_EFLV_MUX_PAD);
+  gst_element_class_add_static_pad_template_with_gtype (gstelement_class,
+      &videosink_templ, GST_TYPE_EFLV_MUX_PAD);
 
   gst_element_class_set_static_metadata (gstelement_class, "Enhanced FLV muxer",
       "Codec/Muxer",
@@ -87,6 +170,60 @@ gst_eflv_mux_class_init (GstEFlvMuxClass * klass)
   GST_DEBUG_CATEGORY_INIT (eflvmux_debug, "eflvmux", 0, "eFLV muxer");
 
   gst_type_mark_as_plugin_api (GST_TYPE_FLV_MUX_PAD, 0);
+  gst_type_mark_as_plugin_api (GST_TYPE_EFLV_MUX_PAD, 0);
+}
+
+static void
+gst_eflv_mux_pad_set_property (GObject * object, guint prop_id,
+    const GValue * value, GParamSpec * pspec)
+{
+  GstEFlvMuxPad *pad = GST_EFLV_MUX_PAD (object);
+
+  switch (prop_id) {
+    case PROP_PAD_ENHANCED:
+      GST_OBJECT_LOCK (pad);
+      pad->parent_pad.is_eflv = g_value_get_boolean (value);
+      GST_OBJECT_UNLOCK (pad);
+      break;
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+      break;
+  }
+}
+
+static void
+gst_eflv_mux_pad_get_property (GObject * object, guint prop_id,
+    GValue * value, GParamSpec * pspec)
+{
+  GstEFlvMuxPad *pad = GST_EFLV_MUX_PAD (object);
+
+  switch (prop_id) {
+    case PROP_PAD_ENHANCED:
+      g_value_set_boolean (value, pad->parent_pad.is_eflv);
+      break;
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+      break;
+  }
+}
+
+static void
+gst_eflv_mux_pad_class_init (GstEFlvMuxPadClass * klass)
+{
+  GObjectClass *gobject_class = (GObjectClass *) klass;
+
+  gobject_class->set_property = gst_eflv_mux_pad_set_property;
+  gobject_class->get_property = gst_eflv_mux_pad_get_property;
+
+  g_object_class_install_property (gobject_class, PROP_PAD_ENHANCED,
+      g_param_spec_boolean ("enhanced", "Enhanced FLV",
+          "Determines whether to stream in Enhanced FLV or legacy FLV format",
+          DEFAULT_PAD_ENHANCED, G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
+}
+
+static void
+gst_eflv_mux_pad_init (GstEFlvMuxPad * pad)
+{
 }
 
 static void
