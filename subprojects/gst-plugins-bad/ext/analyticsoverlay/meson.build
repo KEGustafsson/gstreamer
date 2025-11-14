@@ -1,6 +1,7 @@
 analyticsoverlay_sources = [
   'gstanalyticsoverlay.c',
   'gstobjectdetectionoverlay.c',
+  'gstsegmentationoverlay.c'
 ]
 
 analyticsoverlay_headers = [
