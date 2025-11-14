@@ -1158,42 +1158,490 @@ gst_qt_mux_prepare_parse_ac3_frame (GstQTMuxPad * qtpad, GstBuffer * buf,
 
   if (off != -1) {
     GstBitReader bits;
-    guint8 fscod, frmsizcod, bsid, bsmod, acmod, lfe_on;
+    guint8 fscod = 0, frmsizcod = 0, bsid = 0, bsmod = 0, acmod = 0, lfe_on = 0;
+    gboolean success = TRUE;
 
     GST_DEBUG_OBJECT (qtpad, "Found ac3 sync point at offset: %u", off);
 
     gst_bit_reader_init (&bits, map.data, map.size);
 
     /* off + sync + crc */
-    gst_bit_reader_skip_unchecked (&bits, off * 8 + 16 + 16);
+    success &= gst_bit_reader_skip (&bits, off * 8 + 16 + 16);
 
-    fscod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 2);
-    frmsizcod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 6);
-    bsid = gst_bit_reader_get_bits_uint8_unchecked (&bits, 5);
-    bsmod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 3);
-    acmod = gst_bit_reader_get_bits_uint8_unchecked (&bits, 3);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &fscod, 2);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &frmsizcod, 6);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &bsid, 5);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &bsmod, 3);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &acmod, 3);
 
     if ((acmod & 0x1) && (acmod != 0x1))        /* 3 front channels */
-      gst_bit_reader_skip_unchecked (&bits, 2);
+      success &= gst_bit_reader_skip (&bits, 2);
     if ((acmod & 0x4))          /* if a surround channel exists */
-      gst_bit_reader_skip_unchecked (&bits, 2);
+      success &= gst_bit_reader_skip (&bits, 2);
     if (acmod == 0x2)           /* if in 2/0 mode */
-      gst_bit_reader_skip_unchecked (&bits, 2);
+      success &= gst_bit_reader_skip (&bits, 2);
 
-    lfe_on = gst_bit_reader_get_bits_uint8_unchecked (&bits, 1);
+    success &= gst_bit_reader_get_bits_uint8 (&bits, &lfe_on, 1);
 
-    gst_qt_mux_pad_add_ac3_extension (qtmux, qtpad, fscod, frmsizcod, bsid,
-        bsmod, acmod, lfe_on);
+    if (success) {
+      gst_qt_mux_pad_add_ac3_extension (qtmux, qtpad, fscod, frmsizcod, bsid,
+          bsmod, acmod, lfe_on);
 
-    /* AC-3 spec says that those values should be constant for the
-     * whole stream when muxed in mp4. We trust the input follows it */
-    GST_DEBUG_OBJECT (qtpad, "Data parsed, removing "
-        "prepare buffer function");
-    qtpad->prepare_buf_func = NULL;
+      /* AC-3 spec says that those values should be constant for the
+       * whole stream when muxed in mp4. We trust the input follows it */
+      GST_DEBUG_OBJECT (qtpad, "Data parsed, removing "
+          "prepare buffer function");
+      qtpad->prepare_buf_func = NULL;
+    } else {
+      GST_WARNING_OBJECT (qtpad, "Failed to parse AC3 bitstream");
+    }
   }
 
 done:
   gst_buffer_unmap (buf, &map);
+  return buf;
+}
+
+static void
+gst_qt_mux_pad_add_eac3_extension (GstQTMuxPad * qtpad, GstBuffer * buf,
+    GstQTMux * qtmux, GArray * bitstreamInfo)
+{
+  AtomInfo *ext;
+
+  g_return_if_fail (qtpad->trak_ste);
+
+  ext = build_eac3_extension (bitstreamInfo);
+
+  if (!ext) {
+    GST_WARNING_OBJECT (qtpad, "Failed to build EAC3 extension atom");
+  }
+
+  sample_table_entry_add_ext_atom (qtpad->trak_ste, ext);
+}
+
+static gboolean
+gst_qtmux_parse_eac3_bsi_bitstream (EAC3BitstreamInfo * info,
+    GstBitReader * bits)
+{
+
+  /* EAC3 bsi - Bit stream information (ETSI TS 102 366 V1.4.1 E.1.2.2: */
+
+  gboolean success = TRUE;
+
+  success &= gst_bit_reader_get_bits_uint8 (bits, &info->strmtyp, 2);
+  success &= gst_bit_reader_get_bits_uint8 (bits, &info->substreamid, 3);
+  success &= gst_bit_reader_get_bits_uint16 (bits, &info->frmsiz, 11);
+  success &= gst_bit_reader_get_bits_uint8 (bits, &info->fscod, 2);
+  success &= gst_bit_reader_get_bits_uint8 (bits, &info->numblkscod, 2);
+  success &= gst_bit_reader_get_bits_uint8 (bits, &info->acmod, 3);
+  success &= gst_bit_reader_get_bits_uint8 (bits, &info->lfeon, 1);
+  success &= gst_bit_reader_get_bits_uint8 (bits, &info->bsid, 5);
+
+  guint8 dialnorm;
+  success &= gst_bit_reader_get_bits_uint8 (bits, &dialnorm, 5);        /* skip dialnorm */
+  guint8 compre = 0;
+  success &= gst_bit_reader_get_bits_uint8 (bits, &compre, 1);
+  if (compre) {
+    guint8 compr;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &compr, 8); /* skip compr */
+  }
+  if (info->acmod == 0x0) {
+    guint8 dialnorm2;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &dialnorm2, 5);     /* skip dialnorm2 */
+    guint8 compr2e = 0;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &compr2e, 1);
+    if (compr2e) {
+      guint8 compr2;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &compr2, 8);      /* skip compr2 */
+    }
+  }
+
+  if (info->strmtyp == 0x1) {
+    guint8 chanmape = 0;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &chanmape, 1);
+    if (chanmape)
+      success &= gst_bit_reader_get_bits_uint16 (bits, &info->chanmap, 16);
+  }
+
+  guint8 mixmdate = 0;
+  success &= gst_bit_reader_get_bits_uint8 (bits, &mixmdate, 1);
+  if (mixmdate) {
+    if (info->acmod > 0x2) {
+      guint8 dmixmod;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &dmixmod, 2);     /* skip dmixmod */
+    }
+    if ((info->acmod & 0x1) && (info->acmod > 0x2)) {
+      guint8 ltrtcmixlev;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &ltrtcmixlev, 3); /* skip ltrtcmixlev */
+      guint8 lorocmixlev;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &lorocmixlev, 3); /* skip lorocmixlev */
+    }
+    if (info->acmod & 0x4) {
+      guint8 ltrtsurmixlev;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &ltrtsurmixlev, 3);       /* skip ltrtsurmixlev */
+      guint8 lorosurmixlev;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &lorosurmixlev, 3);       /* skip lorosurmixlev */
+    }
+    if (info->lfeon) {
+      guint8 lfemixlevcode = 0;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &lfemixlevcode, 1);
+      if (lfemixlevcode) {
+        guint8 lfemixlevcod;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &lfemixlevcod, 5);      /* skip lfemixlevcod */
+      }
+    }
+    if (info->strmtyp == 0x0) {
+      guint8 pgmscle = 0;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &pgmscle, 1);
+      if (pgmscle) {
+        guint8 pgmscl;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &pgmscl, 6);    /* skip pgmscl */
+      }
+      if (info->acmod == 0x0) {
+        guint8 pgmscl2e = 0;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &pgmscl2e, 1);
+        if (pgmscl2e) {
+          guint8 pgmscl2;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &pgmscl2, 6); /* skip pgmscl2 */
+        }
+      }
+      guint8 extpgmscle = 0;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmscle, 1);
+      if (extpgmscle) {
+        guint8 extpgmscl;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmscl, 6); /* skip extpgmscl */
+      }
+      guint8 mixdef = 0;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &mixdef, 2);
+      if (mixdef == 0x1) {
+        guint8 premixcmpsel;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &premixcmpsel, 1);      /* skip premixcmpsel */
+        guint8 drcsrc;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &drcsrc, 1);    /* skip drcsrc */
+        guint8 premixcmpscl;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &premixcmpscl, 3);      /* skip premixcmpscl */
+      } else if (mixdef == 0x2) {
+        guint16 mixdata;
+        success &= gst_bit_reader_get_bits_uint16 (bits, &mixdata, 12); /* skip mixdata */
+      } else if (mixdef == 0x3) {
+        guint8 mixdeflen;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &mixdeflen, 5);
+        guint8 mixdata2e;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &mixdata2e, 1);
+        if (mixdata2e) {
+          guint8 premixcmpsel;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &premixcmpsel, 1);    /* skip premixcmpsel */
+          guint8 drcsrc;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &drcsrc, 1);  /* skip drcsrc */
+          guint8 premixcmpscl;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &premixcmpscl, 3);    /* skip premixcmpscl */
+          guint8 extpgmlscle;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmlscle, 1);
+          if (extpgmlscle) {
+            guint8 extpgmlscl;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmlscl, 4);    /* skip extpgmlscl */
+          }
+          guint8 extpgmcscle;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmcscle, 1);
+          if (extpgmcscle) {
+            guint8 extpgmcscl;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmcscl, 4);    /* skip extpgmcscl */
+          }
+          guint8 extpgmrscle;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmrscle, 1);
+          if (extpgmrscle) {
+            guint8 extpgmrscl;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmrscl, 4);    /* skip extpgmrscl */
+          }
+          guint8 extpgmlsscle;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmlsscle, 1);
+          if (extpgmlsscle) {
+            guint8 extpgmlsscl;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmlsscl, 4);   /* skip extpgmlsscl */
+          }
+          guint8 extpgmrsscle;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmrsscle, 1);
+          if (extpgmrsscle) {
+            guint8 extpgmrsscl;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmrsscl, 4);   /* skip extpgmrsscl */
+          }
+          guint8 extpgmlfescle;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmlfescle, 1);
+          if (extpgmlfescle) {
+            guint8 extpgmlfescl;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmlfescl, 4);  /* skip extpgmlfescl */
+          }
+          guint8 dmixscle;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &dmixscle, 1);
+          if (dmixscle) {
+            guint8 dmixscl;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &dmixscl, 4);       /* skip dmixscl */
+          }
+          guint8 addche;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &addche, 1);
+          if (addche) {
+            guint8 extpgmaux1scle;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmaux1scle, 1);
+            if (extpgmaux1scle) {
+              guint8 extpgmaux1scl;
+              success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmaux1scl, 4);       /* skip extpgmaux1scl */
+            }
+            guint8 extpgmaux2scle;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmaux2scle, 1);
+            if (extpgmaux2scle) {
+              guint8 extpgmaux2scl;
+              success &= gst_bit_reader_get_bits_uint8 (bits, &extpgmaux2scl, 4);       /* skip extpgmaux2scl */
+            }
+          }
+        }
+        guint8 mixdata3e;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &mixdata3e, 1);
+        if (mixdata3e) {
+          guint8 spchdat;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &spchdat, 5); /* skip spchdat */
+          guint8 addspchdate;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &addspchdate, 1);
+          if (addspchdate) {
+            guint8 spchdat1;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &spchdat1, 5);      /* skip spchdat1 */
+            guint8 spchan1att;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &spchan1att, 2);    /* skip spchan1att */
+            guint8 addspchdat1e;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &addspchdat1e, 1);
+            if (addspchdat1e) {
+              guint8 spchdat2;
+              success &= gst_bit_reader_get_bits_uint8 (bits, &spchdat2, 5);    /* skip spchdat2 */
+              guint8 spchan2att;
+              success &= gst_bit_reader_get_bits_uint8 (bits, &spchan2att, 3);  /* skip spchan2att */
+            }
+          }
+        }
+        guint32 mixdata_bits = 8 * (mixdeflen + 2);
+        success &= gst_bit_reader_skip (bits, mixdata_bits);    /* skip mixdata */
+        guint32 mixdatafill_bits = (8 - (mixdata_bits % 8)) % 8;
+        if (mixdatafill_bits > 0)
+          success &= gst_bit_reader_skip (bits, mixdatafill_bits);      /* skip mixdatafill */
+      }
+      if (info->acmod < 0x2) {
+        guint8 paninfoe;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &paninfoe, 1);
+        if (paninfoe) {
+          guint8 panmean;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &panmean, 8); /* skip panmean */
+          guint8 paninfo;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &paninfo, 6); /* skip paninfo */
+        }
+        if (info->acmod == 0x0) {
+          guint8 paninfo2e;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &paninfo2e, 1);
+          if (paninfo2e) {
+            guint8 panmean2;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &panmean2, 8);      /* skip panmean2 */
+            guint8 paninfo2;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &paninfo2, 6);      /* skip paninfo2 */
+          }
+        }
+      }
+      guint8 frmmixcfginfoe = 0;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &frmmixcfginfoe, 1);
+      if (frmmixcfginfoe) {
+        if (info->numblkscod == 0x0) {
+          guint8 blkmixcfginfo0;
+          success &= gst_bit_reader_get_bits_uint8 (bits, &blkmixcfginfo0, 5);  /* skip blkmixcfginfo[0] */
+        } else {
+          static const guint32 numblks_table[] = { 1, 2, 3, 6 };
+          guint32 number_of_blocks = numblks_table[info->numblkscod];
+          for (guint32 blk = 0; blk < number_of_blocks; blk++) {
+            guint8 blkmixcfginfoe = 0;
+            success &= gst_bit_reader_get_bits_uint8 (bits, &blkmixcfginfoe, 1);
+            if (blkmixcfginfoe) {
+              guint8 blkmixcfginfo;
+              success &= gst_bit_reader_get_bits_uint8 (bits, &blkmixcfginfo, 5);       /* skip blkmixcfginfo[blk] */
+            }
+          }
+        }
+      }
+    }
+  }
+
+  guint8 infomdate = 0;
+  success &= gst_bit_reader_get_bits_uint8 (bits, &infomdate, 1);
+  if (infomdate) {
+    success &= gst_bit_reader_get_bits_uint8 (bits, &info->bsmod, 3);
+
+    /* The fields parsed after bsmod are not used for filling the EC3SpecificBox (dec3 atom) */
+    guint8 copyrightb;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &copyrightb, 1);    /* skip copyrightb */
+    guint8 origbs;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &origbs, 1);        /* skip origbs */
+    if (info->acmod == 0x2) {
+      guint8 dsurmod;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &dsurmod, 2);     /* skip dsurmod */
+      guint8 dheadphonmod;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &dheadphonmod, 2);        /* skip dheadphonmod */
+    }
+    if (info->acmod >= 0x6) {
+      guint8 dsurexmod;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &dsurexmod, 2);   /* skip dsurexmod */
+    }
+    guint8 audprodie = 0;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &audprodie, 1);
+    if (audprodie) {
+      guint8 mixlevel;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &mixlevel, 5);    /* skip mixlevel */
+      guint8 roomtyp;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &roomtyp, 2);     /* skip roomtyp */
+      guint8 adconvtyp;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &adconvtyp, 1);   /* skip adconvtyp */
+    }
+    if (info->acmod == 0x0) {
+      guint8 audprodi2e = 0;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &audprodi2e, 1);
+      if (audprodi2e) {
+        guint8 mixlevel2;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &mixlevel2, 5); /* skip mixlevel2 */
+        guint8 roomtyp2;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &roomtyp2, 2);  /* skip roomtyp2 */
+        guint8 adconvtyp2;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &adconvtyp2, 1);        /* skip adconvtyp2 */
+      }
+    }
+    if (info->fscod < 0x3) {
+      guint8 sourcefscod;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &sourcefscod, 1); /* skip sourcefscod */
+    }
+  }
+
+  if ((info->strmtyp == 0x0) && (info->numblkscod != 0x3)) {
+    guint8 convsync;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &convsync, 1);      /* skip convsync */
+  }
+
+  if (info->strmtyp == 0x2) {
+    if (info->numblkscod == 0x3) {
+      /* blkid = 1 (implicitly, we just skip it) */
+    } else {
+      guint8 blkid = 0;
+      success &= gst_bit_reader_get_bits_uint8 (bits, &blkid, 1);
+      if (blkid) {
+        guint8 frmsizecod;
+        success &= gst_bit_reader_get_bits_uint8 (bits, &frmsizecod, 6);        /* skip frmsizecod */
+      }
+    }
+  }
+
+  guint8 addbsie = 0;
+  success &= gst_bit_reader_get_bits_uint8 (bits, &addbsie, 1);
+  if (addbsie) {
+    guint8 addbsil = 0;
+    success &= gst_bit_reader_get_bits_uint8 (bits, &addbsil, 6);
+    guint32 addbsi_bits = (addbsil + 1) * 8;
+    success &= gst_bit_reader_skip (bits, addbsi_bits); /* skip addbsi */
+  }
+
+  return success;
+}
+
+static void
+gst_qt_mux_parse_eac3_bsi (GstQTMuxPad * qtpad, GstBitReader * bits,
+    EAC3BitstreamInfo * info)
+{
+  guint16 framesize = 0;
+  guint read_bits = 0;
+  guint initial_read_position = 0;
+  guint final_read_position = 0;
+  guint framesize_bits = 0;
+  guint bits_to_skip = 0;
+
+  initial_read_position = gst_bit_reader_get_pos (bits);
+
+  if (!gst_qtmux_parse_eac3_bsi_bitstream (info, bits))
+    GST_WARNING_OBJECT (qtpad,
+        "There's been some error parsing EAC3 Bitstream Info!");
+
+  GST_DEBUG_OBJECT (qtpad,
+      "EAC3 BSI parsed: strmtyp=%u substreamid=%u frmsiz=%u fscod=%u "
+      "numblkscod=%u acmod=%u lfeon=%u bsid=%u chanmap=0x%04x",
+      info->strmtyp, info->substreamid, info->frmsiz, info->fscod,
+      info->numblkscod, info->acmod, info->lfeon, info->bsid, info->chanmap);
+
+  if (info->frmsiz == 0)
+    GST_WARNING_OBJECT (qtpad,
+        "No error detected when parsing EAC3 Bitstream, however, "
+        "the read frame size is 0. There might be an error parsing or in the input stream.");
+
+  framesize = (info->frmsiz + 1) * 2;
+  final_read_position = gst_bit_reader_get_pos (bits);
+  read_bits = final_read_position - initial_read_position;
+  framesize_bits = framesize * 8;
+  /* framesize includes syncword (16 bits), but syncword was already consumed */
+  bits_to_skip = framesize_bits - 16 - read_bits;
+
+  /* Move bit reader to the start of next frame (skip audio blocks and CRC) */
+  if (gst_bit_reader_get_remaining (bits) > bits_to_skip)
+    gst_bit_reader_skip_unchecked (bits, bits_to_skip);
+
+}
+
+static gboolean
+gst_qt_mux_parse_eac3_syncword (GstBitReader * bits)
+{
+  guint16 syncword;
+
+  if (gst_bit_reader_get_remaining (bits) < 16) {
+    return FALSE;
+  }
+
+  syncword = gst_bit_reader_get_bits_uint16_unchecked (bits, 16);
+  if (syncword != 0x0B77)
+    return FALSE;
+  return TRUE;
+}
+
+/* This actually parses an EAC3 SAMPLE. Keeping the function name because of resemblance with AC3 */
+static GstBuffer *
+gst_qt_mux_prepare_parse_eac3_frame (GstQTMuxPad * qtpad, GstBuffer * buf,
+    GstQTMux * qtmux)
+{
+  GArray *bitstreamInfo;
+  GstMapInfo map;
+  GstBitReader bits;
+
+  if (!gst_buffer_map (buf, &map, GST_MAP_READ)) {
+    GST_WARNING_OBJECT (qtpad, "Failed to map buffer");
+    return buf;
+  }
+
+  if (G_UNLIKELY (map.size < 8)) {
+    GST_WARNING_OBJECT (qtpad, "EAC3 buffer too small, can't parse stream");
+    goto done;
+  }
+
+  gst_bit_reader_init (&bits, map.data, map.size);
+
+  bitstreamInfo = g_array_new (FALSE, FALSE, sizeof (EAC3BitstreamInfo));
+
+  while (gst_qt_mux_parse_eac3_syncword (&bits)) {
+    EAC3BitstreamInfo info = { 0 };
+    gst_qt_mux_parse_eac3_bsi (qtpad, &bits, &info);
+    g_array_append_val (bitstreamInfo, info);
+  }
+
+  if (bitstreamInfo->len == 0) {
+    GST_WARNING_OBJECT (qtpad,
+        "No EAC3 syncword found in buffer, can't parse EAC3 stream");
+    g_array_free (bitstreamInfo, TRUE);
+    goto done;
+  }
+
+  /* Write EC3SpecificBox */
+  gst_qt_mux_pad_add_eac3_extension (qtpad, buf, qtmux, bitstreamInfo);
+
+  g_array_free (bitstreamInfo, TRUE);
+
+done:
+  gst_buffer_unmap (buf, &map);
+  qtpad->prepare_buf_func = NULL;
   return buf;
 }
 
@@ -6182,6 +6630,15 @@ gst_qt_mux_audio_sink_set_caps (GstQTMuxPad * qtpad, GstCaps * caps)
      * the stream itself. Abuse the prepare_buf_func so we parse a frame
      * and get the needed data */
     qtpad->prepare_buf_func = gst_qt_mux_prepare_parse_ac3_frame;
+  } else if (strcmp (mimetype, "audio/x-eac3") == 0) {
+    entry.fourcc = FOURCC_ec_3;
+
+    /* Fixed values according to TS 102 366 but it also mentions that
+     * they should be ignored */
+    entry.channels = channels;
+    entry.sample_size = 16;
+
+    qtpad->prepare_buf_func = gst_qt_mux_prepare_parse_eac3_frame;
   } else if (strcmp (mimetype, "audio/x-opus") == 0) {
     /* Based on the specification defined in:
      * https://www.opus-codec.org/docs/opus_in_isobmff.html */
