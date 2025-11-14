@@ -90,6 +90,7 @@ typedef enum
   GST_ONNX_EXECUTION_PROVIDER_CPU,
   GST_ONNX_EXECUTION_PROVIDER_CUDA,
   GST_ONNX_EXECUTION_PROVIDER_VSI,
+  GST_ONNX_EXECUTION_PROVIDER_OPENVINO
 } GstOnnxExecutionProvider;
 
 struct _GstOnnxInference
@@ -236,6 +237,9 @@ gst_onnx_execution_provider_get_type (void)
             "VeriSilicon NPU execution provider (compiled out, will use CPU)",
           "vsi"},
 #endif
+      {GST_ONNX_EXECUTION_PROVIDER_OPENVINO,
+            "OpenVINO execution provider",
+          "openvino"},
       {0, NULL, NULL},
     };
 
@@ -729,30 +733,24 @@ gst_onnx_inference_start (GstBaseTransform * trans)
       OrtCUDAProviderOptionsV2 *cuda_options = NULL;
       status = api->CreateCUDAProviderOptions (&cuda_options);
       if (status) {
-        GST_WARNING_OBJECT (self,
-            "Failed to create CUDA provider - dropping back to CPU: %s",
-            api->GetErrorMessage (status));
-        api->ReleaseStatus (status);
-        status =
-            OrtSessionOptionsAppendExecutionProvider_CPU (session_options, 1);
-      } else {
-        status =
-            api->SessionOptionsAppendExecutionProvider_CUDA_V2 (session_options,
-            cuda_options);
-        api->ReleaseCUDAProviderOptions (cuda_options);
-        if (status) {
-          GST_WARNING_OBJECT (self,
-              "Failed to append CUDA provider - dropping back to CPU: %s",
-              api->GetErrorMessage (status));
-          api->ReleaseStatus (status);
-          status =
-              OrtSessionOptionsAppendExecutionProvider_CPU (session_options, 1);
-        }
+        GST_ERROR_OBJECT (self,
+            "Failed to create CUDA provider %s", api->GetErrorMessage (status));
+        goto error;
       }
-    }
+
+      status =
+          api->SessionOptionsAppendExecutionProvider_CUDA_V2 (session_options,
+          cuda_options);
+      api->ReleaseCUDAProviderOptions (cuda_options);
+      if (status) {
+        GST_ERROR_OBJECT (self, "Failed to append CUDA provider: %s",
+            api->GetErrorMessage (status));
+        goto error;
+      }
       break;
-#ifdef HAVE_VSI_NPU
+    }
     case GST_ONNX_EXECUTION_PROVIDER_VSI:
+#ifdef HAVE_VSI_NPU
       status =
           OrtSessionOptionsAppendExecutionProvider_VSINPU (session_options);
       if (status) {
@@ -761,16 +759,26 @@ gst_onnx_inference_start (GstBaseTransform * trans)
         goto error;
       }
       api->DisableCpuMemArena (session_options);
-      break;
+#else
+      GST_ERROR_OBJECT (self, "Compiled without VSI support");
+      goto error;
 #endif
-    default:
+      break;
+    case GST_ONNX_EXECUTION_PROVIDER_OPENVINO:
+      const OrtOpenVINOProviderOptions openvino_options = {
+        .device_type = "HETERO:GPU,CPU",
+      };
+
       status =
-          OrtSessionOptionsAppendExecutionProvider_CPU (session_options, 1);
+          api->SessionOptionsAppendExecutionProvider_OpenVINO (session_options,
+            &openvino_options);
       if (status) {
-        GST_ERROR_OBJECT (self, "Failed to append CPU provider: %s",
-            api->GetErrorMessage (status));
+        GST_ERROR_OBJECT (self, "Failed to set VSINPU AI execution provider:"
+            " %s", api->GetErrorMessage (status));
         goto error;
       }
+      break;
+    default:
       break;
   }
 
@@ -1119,8 +1127,10 @@ error:
   if (session_options)
     api->ReleaseSessionOptions (session_options);
 
+  GST_OBJECT_UNLOCK (self);
+
   gst_onnx_inference_stop (trans);
-  goto done;
+  return ret;
 
 }
 
