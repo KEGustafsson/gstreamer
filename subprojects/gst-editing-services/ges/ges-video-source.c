@@ -113,7 +113,7 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
     gboolean needs_converters)
 {
   GESTrackElement *trksrc = GES_TRACK_ELEMENT (self);
-  GstElement *positioner, *videoflip, *capsfilter, *videorate;
+  GstElement *positioner, *videoconvert, *videoflip, *capsfilter, *videorate;
   const gchar *positioner_props[]
       = { "alpha", "posx", "fposx", "posy", "fposy", "width", "fwidth",
     "height", "fheight", "operator", "zorder", NULL
@@ -130,8 +130,10 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
       G_MAXUINT - GES_TIMELINE_ELEMENT_PRIORITY (self), NULL);
   g_ptr_array_add (elements, positioner);
 
-  if (needs_converters)
-    g_ptr_array_add (elements, gst_element_factory_make ("videoconvert", NULL));
+  if (needs_converters) {
+    videoconvert = gst_element_factory_make ("videoconvert", NULL);
+    g_ptr_array_add (elements, videoconvert);
+  }
 
   /* If there's image-orientation tag, make sure the image is correctly oriented
    * before we scale it. */
@@ -145,6 +147,7 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
         g_strdup_printf ("ges%s-videoscale", GES_TIMELINE_ELEMENT_NAME (self));
     g_ptr_array_add (elements, gst_element_factory_make ("videoscale", ename));
     g_free (ename);
+
     ename = g_strdup_printf ("ges%s-convert", GES_TIMELINE_ELEMENT_NAME (self));
     g_ptr_array_add (elements, gst_element_factory_make ("videoconvert",
             ename));
@@ -168,6 +171,23 @@ ges_video_source_create_filters (GESVideoSource * self, GPtrArray * elements,
 
   ges_track_element_add_children_props (trksrc, positioner, NULL, NULL,
       positioner_props);
+  if (needs_converters) {
+    /* Register n-threads property for any videoconvert element */
+    GParamSpec *pspec;
+    pspec =
+        g_object_class_find_property (G_OBJECT_GET_CLASS (videoconvert),
+        "n-threads");
+    g_assert (pspec);
+
+    if (!ges_timeline_element_add_child_property_full (GES_TIMELINE_ELEMENT
+            (trksrc), NULL, pspec, G_OBJECT (videoconvert),
+            GES_TIMELINE_ELEMENT_CHILD_PROP_FLAG_SET_ON_ALL_INSTANCES))
+      GST_ERROR_OBJECT (self,
+          "Could not register the child property 'n-threads' for %"
+          GST_PTR_FORMAT, videoconvert);
+
+    g_param_spec_unref (pspec);
+  }
   ges_track_element_add_children_props (trksrc, videoflip, NULL, NULL,
       videoflip_props);
 
