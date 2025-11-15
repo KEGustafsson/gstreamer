@@ -149,6 +149,7 @@ struct _GstH264Parse
   /* props */
   gint interval;
   gboolean update_timecode;
+  gboolean force_extra;
 
   GstClockTime pending_key_unit_ts;
   GstEvent *force_key_unit_event;
