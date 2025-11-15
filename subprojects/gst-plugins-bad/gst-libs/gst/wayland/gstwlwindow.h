@@ -93,4 +93,7 @@ GST_WL_API
 void gst_wl_window_set_force_aspect_ratio (GstWlWindow * self,
         gboolean force_aspect_ratio);
 
+GST_WL_API
+void gst_wl_window_set_crop_meta (GstWlWindow * self, GstVideoCropMeta * crop_meta);
+
 G_END_DECLS
