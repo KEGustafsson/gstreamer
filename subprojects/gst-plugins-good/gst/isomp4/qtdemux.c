@@ -7152,8 +7152,16 @@ gst_qtdemux_loop_state_movie (GstQTDemux * qtdemux)
     stream = QTDEMUX_NTH_STREAM (qtdemux, i);
     position = stream->time_position;
 
+    if (!GST_CLOCK_TIME_IS_VALID (position))
+      continue;
+
+    if (stream->segment_index != -1) {
+      QtDemuxSegment *segment = &stream->segments[stream->segment_index];
+      position += segment->media_start;
+    }
+
     /* position of -1 is EOS */
-    if (position != GST_CLOCK_TIME_NONE && position < min_time) {
+    if (position < min_time) {
       min_time = position;
       target_stream = stream;
     }
@@ -7162,15 +7170,6 @@ gst_qtdemux_loop_state_movie (GstQTDemux * qtdemux)
   if (G_UNLIKELY (target_stream == NULL)) {
     GST_DEBUG_OBJECT (qtdemux, "all streams are EOS");
     goto eos;
-  }
-
-  /* check for segment end */
-  if (G_UNLIKELY (qtdemux->segment.stop != -1
-          && qtdemux->segment.rate >= 0
-          && qtdemux->segment.stop <= min_time && target_stream->on_keyframe)) {
-    GST_DEBUG_OBJECT (qtdemux, "we reached the end of our segment.");
-    target_stream->time_position = GST_CLOCK_TIME_NONE;
-    goto eos_stream;
   }
 
   /* fetch info for the current sample of this stream */
