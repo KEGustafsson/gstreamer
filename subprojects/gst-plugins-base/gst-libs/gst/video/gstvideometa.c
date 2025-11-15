@@ -865,6 +865,71 @@ gst_video_meta_transform_scale_get_quark (void)
   return _value;
 }
 
+/**
+ * gst_video_meta_transform_scale_crop_get_quark:
+ *
+ * Get the #GQuark for the "gst-video-scale-crop" metadata transform operation.
+ *
+ * Returns: a #GQuark
+ *
+ * Since: 1.28
+ */
+GQuark
+gst_video_meta_transform_scale_crop_get_quark (void)
+{
+  static GQuark _value = 0;
+
+  if (_value == 0) {
+    _value = g_quark_from_static_string ("gst-video-scale-crop");
+  }
+  return _value;
+}
+
+/**
+ * gst_video_meta_transform_scale_crop_rectangle:
+ * @transform: A #GstVideoMetaTransformScaleCrop
+ * @rect: a rectangle in the coordinate of the original image
+ * @clamp: TRUE if the output rectangle is cropped to the output image
+ *
+ * Applies the scaling and cropping operation described by @transform
+ * on @rect, modifying it.
+ *
+ * If the @clamp is false, the output rectangle could be in
+ * part or totally outside of the image.
+ *
+ * Since: 1.28
+ */
+void
+gst_video_meta_transform_scale_crop_rectangle (const
+    GstVideoMetaTransformScaleCrop * transform, GstVideoRectangle * rect,
+    gboolean clamp)
+{
+  gint64 relative_input_x = rect->x - transform->in_rectangle.x;
+  relative_input_x *= transform->out_rectangle.w;
+
+  rect->x = transform->out_rectangle.x +
+      (relative_input_x / transform->in_rectangle.w);
+
+  gint64 relative_input_y = rect->y - transform->in_rectangle.y;
+  relative_input_y *= transform->out_rectangle.h;
+  rect->y = transform->out_rectangle.y +
+      (relative_input_y / transform->in_rectangle.h);
+
+  gint64 width_tmp = rect->w * transform->out_rectangle.w;
+  rect->w = width_tmp / transform->in_rectangle.w;
+
+  gint64 height_tmp = rect->h * transform->out_rectangle.h;
+  rect->h = height_tmp / transform->in_rectangle.h;
+
+  if (rect->x < 0)
+    rect->x = 0;
+  if (rect->y < 0)
+    rect->y = 0;
+  if (rect->w > GST_VIDEO_INFO_WIDTH (transform->out_info))
+    rect->w = GST_VIDEO_INFO_WIDTH (transform->out_info);
+  if (rect->h > GST_VIDEO_INFO_HEIGHT (transform->out_info))
+    rect->h = GST_VIDEO_INFO_HEIGHT (transform->out_info);
+}
 
 GType
 gst_video_gl_texture_upload_meta_api_get_type (void)
@@ -1057,11 +1122,10 @@ static gboolean
 gst_video_region_of_interest_meta_transform (GstBuffer * dest, GstMeta * meta,
     GstBuffer * buffer, GQuark type, gpointer data)
 {
-  GstVideoRegionOfInterestMeta *dmeta, *smeta;
+  GstVideoRegionOfInterestMeta *smeta = (GstVideoRegionOfInterestMeta *) meta;
+  GstVideoRegionOfInterestMeta *dmeta;
 
   if (GST_META_TRANSFORM_IS_COPY (type)) {
-    smeta = (GstVideoRegionOfInterestMeta *) meta;
-
     GST_DEBUG ("copy region of interest metadata");
     dmeta =
         gst_buffer_add_video_region_of_interest_meta_id (dest,
@@ -1073,6 +1137,33 @@ gst_video_region_of_interest_meta_transform (GstBuffer * dest, GstMeta * meta,
     dmeta->parent_id = smeta->parent_id;
     dmeta->params = g_list_copy_deep (smeta->params,
         (GCopyFunc) gst_structure_copy, NULL);
+  } else if (GST_VIDEO_META_TRANSFORM_IS_SCALE_CROP (type)) {
+    GstVideoMetaTransformScaleCrop *trans = data;
+    GstVideoRectangle rect = { smeta->x, smeta->y, smeta->w, smeta->h };
+
+    GST_LOG ("Scaling and cropping region of interest metadata %dx%d+%d+%d"
+        " in (%dx%d) -> %dx%d+%d+%d in %dx%d", trans->in_rectangle.w,
+        trans->in_rectangle.h, trans->in_rectangle.x, trans->in_rectangle.y,
+        GST_VIDEO_INFO_WIDTH (trans->in_info),
+        GST_VIDEO_INFO_HEIGHT (trans->in_info), trans->out_rectangle.w,
+        trans->out_rectangle.h, trans->out_rectangle.x,
+        trans->out_rectangle.y, GST_VIDEO_INFO_WIDTH (trans->out_info),
+        GST_VIDEO_INFO_HEIGHT (trans->out_info));
+
+    gst_video_meta_transform_scale_crop_rectangle (trans, &rect, TRUE);
+
+    dmeta = gst_buffer_add_video_region_of_interest_meta_id (dest,
+        smeta->roi_type, rect.x, rect.y, rect.w, rect.h);
+    if (!dmeta)
+      return FALSE;
+
+    dmeta->id = smeta->id;
+    dmeta->parent_id = smeta->parent_id;
+
+    GST_LOG ("region of interest (id:%d, parent id:%d) offset %dx%d -> %dx%d",
+        smeta->id, smeta->parent_id, smeta->x, smeta->y, dmeta->x, dmeta->y);
+    GST_LOG ("region of interest size   %dx%d -> %dx%d", smeta->w, smeta->h,
+        dmeta->w, dmeta->h);
   } else if (GST_VIDEO_META_TRANSFORM_IS_SCALE (type)) {
     GstVideoMetaTransform *trans = data;
     gint ow, oh, nw, nh;
@@ -1080,10 +1171,9 @@ gst_video_region_of_interest_meta_transform (GstBuffer * dest, GstMeta * meta,
     nw = GST_VIDEO_INFO_WIDTH (trans->out_info);
     oh = GST_VIDEO_INFO_HEIGHT (trans->in_info);
     nh = GST_VIDEO_INFO_HEIGHT (trans->out_info);
-    GST_DEBUG ("scaling region of interest metadata %dx%d -> %dx%d", ow, oh, nw,
+    GST_LOG ("scaling region of interest metadata %dx%d -> %dx%d", ow, oh, nw,
         nh);
 
-    smeta = (GstVideoRegionOfInterestMeta *) meta;
     dmeta =
         gst_buffer_add_video_region_of_interest_meta_id (dest,
         smeta->roi_type, (smeta->x * nw) / ow, (smeta->y * nh) / oh,
@@ -1094,9 +1184,9 @@ gst_video_region_of_interest_meta_transform (GstBuffer * dest, GstMeta * meta,
     dmeta->id = smeta->id;
     dmeta->parent_id = smeta->parent_id;
 
-    GST_DEBUG ("region of interest (id:%d, parent id:%d) offset %dx%d -> %dx%d",
+    GST_LOG ("region of interest (id:%d, parent id:%d) offset %dx%d -> %dx%d",
         smeta->id, smeta->parent_id, smeta->x, smeta->y, dmeta->x, dmeta->y);
-    GST_DEBUG ("region of interest size   %dx%d -> %dx%d", smeta->w, smeta->h,
+    GST_LOG ("region of interest size   %dx%d -> %dx%d", smeta->w, smeta->h,
         dmeta->w, dmeta->h);
   } else {
     /* return FALSE, if transform type is not supported */

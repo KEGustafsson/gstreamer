@@ -197,6 +197,37 @@ typedef struct {
   GstVideoInfo *out_info;
 } GstVideoMetaTransform;
 
+
+GST_VIDEO_API
+GQuark gst_video_meta_transform_scale_crop_get_quark (void);
+
+#define GST_VIDEO_META_TRANSFORM_IS_SCALE_CROP(type) ((type) == gst_video_meta_transform_scale_crop_get_quark())
+
+/**
+ * GstVideoMetaTransformScaleCrop:
+ * @in_info: the input #GstVideoInfo
+ * @in_rectangle: the input #GstVideoRectangle
+ * @out_info: the output #GstVideoInfo
+ * @out_rectangle: the output #GstVideoRectangle
+ *
+ * Extra data passed to a video transform #GstMetaTransformFunction such as:
+ * "gst-video-scale-crop".
+ *
+ * Since: 1.28
+ */
+typedef struct {
+  const GstVideoInfo *in_info;
+  GstVideoRectangle in_rectangle;
+
+  const GstVideoInfo *out_info;
+  GstVideoRectangle out_rectangle;
+} GstVideoMetaTransformScaleCrop;
+
+GST_VIDEO_API
+void gst_video_meta_transform_scale_crop_rectangle (
+  const GstVideoMetaTransformScaleCrop * transform,
+  GstVideoRectangle * rect, gboolean clamp);
+
 /**
  * GstVideoGLTextureType:
  * @GST_VIDEO_GL_TEXTURE_TYPE_LUMINANCE: Luminance texture, GL_LUMINANCE
