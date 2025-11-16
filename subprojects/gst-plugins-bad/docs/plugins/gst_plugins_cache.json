@@ -242943,7 +242943,7 @@
                         "writable": true
                     },
                     "bonding-addresses": {
-                        "blurb": "Comma (,) separated list of <address>:<port> to receive from. Only used if 'enable-bonding' is set.",
+                        "blurb": "Comma (,) separated list of <address>:<port> to receive from.",
                         "conditionally-available": false,
                         "construct": false,
                         "construct-only": false,
