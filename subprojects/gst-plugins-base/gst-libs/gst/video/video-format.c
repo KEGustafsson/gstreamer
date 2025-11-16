@@ -1673,6 +1673,25 @@ pack_NV12 (const GstVideoFormatInfo * info, GstVideoPackFlags flags,
     video_orc_pack_Y (dy, s, width);
 }
 
+#define PACK_NV12_Q08C GST_VIDEO_FORMAT_NV12, unpack_NV12_Q08C, 1, pack_NV12_Q08C
+static void
+unpack_NV12_Q08C (const GstVideoFormatInfo * info, GstVideoPackFlags flags,
+    gpointer dest, const gpointer data[GST_VIDEO_MAX_PLANES],
+    const gint stride[GST_VIDEO_MAX_PLANES], gint x, gint y, gint width)
+{
+  GST_FIXME ("Unpack NV12_Q08C is not yet supported.");
+}
+
+static void
+pack_NV12_Q08C (const GstVideoFormatInfo * info, GstVideoPackFlags flags,
+    const gpointer src, gint sstride, gpointer data[GST_VIDEO_MAX_PLANES],
+    const gint stride[GST_VIDEO_MAX_PLANES], GstVideoChromaSite chroma_site,
+    gint y, gint width)
+{
+  GST_FIXME ("Pack NV12_Q08C is not yet supported.");
+}
+
+
 #define PACK_NV21 GST_VIDEO_FORMAT_AYUV, unpack_NV21, 1, pack_NV21
 static void
 unpack_NV21 (const GstVideoFormatInfo * info, GstVideoPackFlags flags,
@@ -8269,6 +8288,9 @@ static const VideoFormat formats[] = {
       PLANE0, OFFS0, SUB4444, PACK_BGR10A2_LE),
   MAKE_RGB_LE_FORMAT (RGB10x2_LE, "raw video", DPTH10_10_10, PSTR444,
       PLANE0, OFFS0, SUB4444, PACK_RGB10A2_LE),
+  MAKE_YUV_FORMAT (NV12_Q08C, "raw video",
+      GST_MAKE_FOURCC ('Q', '0', '8', 'C'), DPTH888, PSTR122, PLANE011,
+      OFFS001, SUB420, PACK_NV12_Q08C),
 };
 
 G_GNUC_END_IGNORE_DEPRECATIONS;
@@ -8529,6 +8551,8 @@ gst_video_format_from_fourcc (guint32 fourcc)
       return GST_VIDEO_FORMAT_VUYA;
     case GST_MAKE_FOURCC ('A', 'R', '3', '0'):
       return GST_VIDEO_FORMAT_BGR10A2_LE;
+    case GST_MAKE_FOURCC ('Q', '0', '8', 'C'):
+      return GST_VIDEO_FORMAT_NV12_Q08C;
 
     default:
       return GST_VIDEO_FORMAT_UNKNOWN;
