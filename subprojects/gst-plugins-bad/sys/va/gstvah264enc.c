@@ -1701,9 +1701,8 @@ gst_va_h264_enc_reconfig (GstVaBaseEnc * base)
 
   if (!gst_va_encoder_is_open (base->encoder)
       && !gst_va_encoder_open (base->encoder, base->profile,
-          format, base->rt_format, base->width, base->height,
-          base->codedbuf_size, max_ref_frames, self->rc.rc_ctrl_mode,
-          self->packed_headers)) {
+          format, base->width, base->height, base->codedbuf_size,
+          max_ref_frames, self->rc.rc_ctrl_mode, self->packed_headers)) {
     GST_ERROR_OBJECT (self, "Failed to open the VA encoder.");
     return FALSE;
   }
