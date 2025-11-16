@@ -112,19 +112,6 @@ endif
 simd_cargs = []
 simd_dependencies = []
 
-if have_sse
-  audio_resampler_sse = static_library('audio_resampler_sse',
-    ['audio-resampler-x86-sse.c', gstaudio_h],
-    c_args : gst_plugins_base_args + [sse_args],
-    include_directories : [configinc, libsinc],
-    dependencies : [gst_base_dep],
-    pic : true,
-    install : false
-  )
-  simd_cargs += ['-DHAVE_SSE']
-  simd_dependencies += audio_resampler_sse
-endif
-
 if have_sse2
   audio_resampler_sse2 = static_library('audio_resampler_sse2',
     ['audio-resampler-x86-sse2.c', gstaudio_h],
@@ -162,7 +149,7 @@ gstaudio = library('gstaudio-@0@'.format(api_version),
   soversion : soversion,
   darwin_versions : osxversion,
   install : true,
-  dependencies : [ gstaudio_deps, base_platform_dep ],
+  dependencies : [ gst_dep, gstaudio_deps, base_platform_dep ],
 )
 pkg_name = 'gstreamer-audio-1.0'
 pkgconfig.generate(gstaudio,

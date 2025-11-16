@@ -84,9 +84,7 @@ typedef struct dts_state_s dca_state_t;
 
 #include "gstdtsdec.h"
 
-#if HAVE_ORC
-#include <orc/orc.h>
-#endif
+#include <gst/gstcpuid.h>
 
 #if defined(LIBDTS_FIXED) || defined(LIBDCA_FIXED)
 #define SAMPLE_WIDTH 16
@@ -154,7 +152,7 @@ gst_dtsdec_class_init (GstDtsDecClass * klass)
   GObjectClass *gobject_class;
   GstElementClass *gstelement_class;
   GstAudioDecoderClass *gstbase_class;
-  guint cpuflags;
+  const GstCpuid *cpuid = gst_cpuid_get_supported_sets ();
 
   gobject_class = (GObjectClass *) klass;
   gstelement_class = (GstElementClass *) klass;
@@ -192,20 +190,15 @@ gst_dtsdec_class_init (GstDtsDecClass * klass)
 
   klass->dts_cpuflags = 0;
 
-#if HAVE_ORC
-  cpuflags = orc_target_get_default_flags (orc_target_get_by_name ("mmx"));
-  if (cpuflags & ORC_TARGET_MMX_MMX)
+  if (cpuid->mmx)
     klass->dts_cpuflags |= MM_ACCEL_X86_MMX;
-  if (cpuflags & ORC_TARGET_MMX_3DNOW)
+  if (cpuid->_3dnow)
     klass->dts_cpuflags |= MM_ACCEL_X86_3DNOW;
-  if (cpuflags & ORC_TARGET_MMX_MMXEXT)
+  if (cpuid->mmxext)
     klass->dts_cpuflags |= MM_ACCEL_X86_MMXEXT;
-#else
-  cpuflags = 0;
-  klass->dts_cpuflags = 0;
-#endif
 
-  GST_LOG ("CPU flags: dts=%08x, orc=%08x", klass->dts_cpuflags, cpuflags);
+  GST_LOG ("CPU flags: dts=%08x, cpuid: [mmx=%x, mmxext=%x, 3dnow=%x]",
+      klass->dts_cpuflags, cpuid->mmx, cpuid->mmxext, cpuid->_3dnow);
 }
 
 static void
@@ -791,10 +784,6 @@ static gboolean
 dtsdec_element_init (GstPlugin * plugin)
 {
   GST_DEBUG_CATEGORY_INIT (dtsdec_debug, "dtsdec", 0, "DTS/DCA audio decoder");
-
-#if HAVE_ORC
-  orc_init ();
-#endif
 
   return gst_element_register (plugin, "dtsdec", GST_RANK_PRIMARY,
       GST_TYPE_DTSDEC);

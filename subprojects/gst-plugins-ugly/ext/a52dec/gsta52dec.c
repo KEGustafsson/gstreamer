@@ -51,9 +51,7 @@
 #endif
 #include "gsta52dec.h"
 
-#if HAVE_ORC
-#include <orc/orc.h>
-#endif
+#include <gst/gstcpuid.h>
 
 #ifdef LIBA52_DOUBLE
 #define SAMPLE_WIDTH 64
@@ -142,7 +140,7 @@ gst_a52dec_class_init (GstA52DecClass * klass)
   GObjectClass *gobject_class;
   GstElementClass *gstelement_class;
   GstAudioDecoderClass *gstbase_class;
-  guint cpuflags = 0;
+  const GstCpuid *cpuid;
 
   gobject_class = (GObjectClass *) klass;
   gstelement_class = (GstElementClass *) klass;
@@ -209,17 +207,18 @@ gst_a52dec_class_init (GstA52DecClass * klass)
   klass->a52_cpuflags = 0;
 #endif
 
-#if HAVE_ORC && !defined(A52_ACCEL_DETECT)
-  cpuflags = orc_target_get_default_flags (orc_target_get_by_name ("mmx"));
-  if (cpuflags & ORC_TARGET_MMX_MMX)
+#if !defined(A52_ACCEL_DETECT)
+  cpuid = gst_cpuid_get_supported_sets ();
+  if (cpuid->mmx)
     klass->a52_cpuflags |= MM_ACCEL_X86_MMX;
-  if (cpuflags & ORC_TARGET_MMX_3DNOW)
+  if (cpuid->_3dnow)
     klass->a52_cpuflags |= MM_ACCEL_X86_3DNOW;
-  if (cpuflags & ORC_TARGET_MMX_MMXEXT)
+  if (cpuid->mmxext)
     klass->a52_cpuflags |= MM_ACCEL_X86_MMXEXT;
 #endif
 
-  GST_LOG ("CPU flags: a52=%08x, orc=%08x", klass->a52_cpuflags, cpuflags);
+  GST_LOG ("CPU flags: a52=%08x, cpuid: [mmx=%x, mmxext=%x, 3dnow=%x]",
+      klass->a52_cpuflags, cpuid->mmx, cpuid->mmxext, cpuid->_3dnow);
 
   gst_type_mark_as_plugin_api (GST_TYPE_A52DEC_MODE, 0);
 }
