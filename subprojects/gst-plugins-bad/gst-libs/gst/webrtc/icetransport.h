@@ -53,9 +53,10 @@ struct _GstWebRTCICETransportClass
 {
   GstObjectClass               parent_class;
 
-  gboolean                  (*gather_candidates)        (GstWebRTCICETransport * transport);
+  gboolean                           (*gather_candidates)           (GstWebRTCICETransport * transport);
+  GstWebRTCICECandidatePair*         (*get_selected_candidate_pair) (GstWebRTCICETransport * transport);
 
-  gpointer                  _padding[GST_PADDING];
+  gpointer                  _padding[GST_PADDING - 1];
 };
 
 GST_WEBRTC_API
@@ -68,6 +69,9 @@ GST_WEBRTC_API
 void            gst_webrtc_ice_transport_selected_pair_change       (GstWebRTCICETransport * ice);
 GST_WEBRTC_API
 void            gst_webrtc_ice_transport_new_candidate              (GstWebRTCICETransport * ice, guint stream_id, GstWebRTCICEComponent component, const gchar * attr);
+
+GST_WEBRTC_API
+GstWebRTCICECandidatePair * gst_webrtc_ice_transport_get_selected_candidate_pair (GstWebRTCICETransport * transport);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(GstWebRTCICETransport, gst_object_unref)
 
